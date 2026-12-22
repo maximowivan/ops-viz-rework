@@ -4,7 +4,9 @@
 Полностью переписанная с нуля версия OpsViz 2: не набор окон, а сценарий
 «выбранный период → проблемные операции → разбор операции с доказательствами → тренд → отчёт».
 
-Локальный проект: `A:\opsviz_rework` (git только локальный, remote не настроен).
+Репозиторий: [maximowivan/ops-viz-rework](https://github.com/maximowivan/ops-viz-rework).
+Релиз: [v3.0.0](https://github.com/maximowivan/ops-viz-rework/releases/tag/v3.0.0)
+(portable-сборки приложены к релизу; локальная рабочая копия — `A:\opsviz_rework`).
 Оригинал `A:\opsviz2` не изменялся; полная копия исходного состояния —
 `A:\opsviz2_legacy_copy`. См. [ANALYSIS.md](docs/ANALYSIS.md) и [PLAN.md](docs/PLAN.md).
 
@@ -210,5 +212,7 @@ Server и PI Collective, реальные значения/времена арх
 ## Лицензия и приватность
 
 Внутренний инструмент. В репозитории нет паролей/токенов; строка подключения по умолчанию
-использует Windows-авторизацию. Демо-данные и отчёты по ним синтетические. Git remote не
-настроен; ничего никуда не публикуется.
+использует Windows-авторизацию. Демо-данные и отчёты по ним синтетические. Исходники
+опубликованы в [maximowivan/ops-viz-rework](https://github.com/maximowivan/ops-viz-rework),
+сборки — в релизе [v3.0.0](https://github.com/maximowivan/ops-viz-rework/releases/tag/v3.0.0)
+(папка `dist\` в git не входит и собрана локально из этого же коммита).

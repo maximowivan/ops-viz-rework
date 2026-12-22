@@ -3,8 +3,10 @@
 ## 3.0.0 — 2026-12-22
 
 Полностью переписанная с нуля версия OpsViz (оригинал `A:\opsviz2` v2.2.1 не изменялся).
-Новый локальный репозиторий `A:\opsviz_rework`; полная копия исходного состояния —
-`A:\opsviz2_legacy_copy`.
+Новый репозиторий `A:\opsviz_rework`, опубликован на GitHub:
+[maximowivan/ops-viz-rework](https://github.com/maximowivan/ops-viz-rework) (релиз
+[v3.0.0](https://github.com/maximowivan/ops-viz-rework/releases/tag/v3.0.0)); полная копия
+исходного состояния — `A:\opsviz2_legacy_copy`.
 
 ### Главное
 
