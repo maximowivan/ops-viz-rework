@@ -18,6 +18,9 @@ public static class ReportBuilder
     private const string DemoCallout =
         "> **Демо-набор (синтетические данные).** Операция и показания PI относятся к встроенному демо-набору; отчёт не предназначен для реальной заявки.";
 
+    private const string DemoSummaryCallout =
+        "> **Демо-набор (синтетические данные).** Данные и показания PI относятся к встроенному демо-набору; отчёт не предназначен для реальной заявки.";
+
     private static readonly (FindingSeverity Severity, string Heading)[] FindingGroups =
     {
         (FindingSeverity.Critical, "🔴 Критично"),
@@ -222,7 +225,7 @@ public static class ReportBuilder
             for (var i = 0; i < steps.Count; i++) sb.AppendLine($"{i + 1}. {steps[i]}");
         }
 
-        return sb.ToString();
+        return ToLf(sb);
     }
 
     /// <summary>
@@ -250,7 +253,7 @@ public static class ReportBuilder
         sb.AppendLine();
         if (demo)
         {
-            sb.AppendLine(DemoCallout);
+            sb.AppendLine(DemoSummaryCallout);
             sb.AppendLine();
         }
 
@@ -313,8 +316,15 @@ public static class ReportBuilder
             }
         }
 
-        return sb.ToString();
+        return ToLf(sb);
     }
+
+    /// <summary>
+    /// Markdown отдаётся с переводами строк LF на любой платформе: так отчёт
+    /// одинаково выглядит в тикете, файле и тестах (StringBuilder.AppendLine на
+    /// Windows даёт CRLF).
+    /// </summary>
+    private static string ToLf(StringBuilder sb) => sb.ToString().Replace("\r\n", "\n");
 
     // ------------------------------------------------------------------ секции
 
@@ -362,7 +372,7 @@ public static class ReportBuilder
             {
                 var sideName = suggestion.Side == Side.Source ? "источник" : "приёмник";
                 var reason = OneLine(suggestion.Reason);
-                var occurrences = suggestion.Occurrences == 1 ? "1 вхождение" : $"{suggestion.Occurrences} вхождений";
+                var occurrences = OccurrencesText(suggestion.Occurrences);
                 sb.AppendLine($"- {sideName}: {TagCode(suggestion.Tag)} — {(reason.Length > 0 ? reason : "другая операция того же объекта")} ({occurrences})");
             }
             sb.AppendLine();
@@ -509,6 +519,18 @@ public static class ReportBuilder
         if (op.Start.Date == end.Date)
             return $"{FormatDateTime(op.Start)}–{end.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}{openNote}";
         return $"{FormatDateTime(op.Start)} – {FormatDateTime(end)}{openNote}";
+    }
+
+    private static string OccurrencesText(int count)
+    {
+        var mod100 = count % 100;
+        if (mod100 is >= 11 and <= 14) return $"{count} вхождений";
+        return (count % 10) switch
+        {
+            1 => $"{count} вхождение",
+            2 or 3 or 4 => $"{count} вхождения",
+            _ => $"{count} вхождений"
+        };
     }
 
     private static string FormatAge(TimeSpan age)

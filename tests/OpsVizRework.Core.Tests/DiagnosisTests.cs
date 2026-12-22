@@ -46,7 +46,8 @@ public class IssueAnalyzerTests
         var onlyReceiver = IssueAnalyzer.Analyze(MassOp(source: 100, receiver: null));
         Assert.Equal(IssueFlags.MissingMass, onlyReceiver.Flags);
         Assert.Equal("нет массы: приёмник", onlyReceiver.IssueLabel);
-        Assert.Equal(1250, onlyReceiver.Priority);
+        // Формула приоритета: нет массы приёмника — 1000 + 300 (штраф за сторону-приёмник); источник — 1000 + 250.
+        Assert.Equal(1300, onlyReceiver.Priority);
         var recFinding = Assert.Single(onlyReceiver.Findings);
         Assert.Equal("mass.missing.receiver", recFinding.Code);
         Assert.Equal("Нет массы: приёмник", recFinding.Title);
@@ -191,7 +192,7 @@ public class IssueAnalyzerTests
         Assert.Contains("источник: вручную 75 т (приборная 70 т)", finding.Detail);
         Assert.DoesNotContain("приёмник:", finding.Detail);
 
-        // Ноль и отрицательный ручной ввод не применяются: эффективная масса = приборная.
+        // Ноль и отрицательный ручной ввод не применяются: эффективная масса = приборная (70 и 75).
         var zeroManual = new Operation
         {
             Start = op.Start, End = op.End,
@@ -203,7 +204,12 @@ public class IssueAnalyzerTests
         Assert.False(zeroManual.HasManualSource);
         Assert.False(zeroManual.HasManualReceiver);
         Assert.False(zeroManual.HasManualInput);
-        Assert.Equal(IssueFlags.None, IssueAnalyzer.Analyze(zeroManual).Flags);
+        // Ручной ввод не применён, поэтому флага ManualInput нет; эффективные массы 70 и 75 дают разбаланс 6,67%.
+        var zeroManualAssessment = IssueAnalyzer.Analyze(zeroManual);
+        Assert.Equal(IssueFlags.Imbalance, zeroManualAssessment.Flags);
+        Assert.Equal("Δ 6,7%", zeroManualAssessment.IssueLabel);
+        Assert.Equal(FindingSeverity.Warning, zeroManualAssessment.Severity);
+        Assert.Equal(506.6667, zeroManualAssessment.Priority, 3);
     }
 
     [Fact]
@@ -226,10 +232,20 @@ public class IssueAnalyzerTests
         Assert.Equal(506.6667, openImbalance.Priority, 3);
         Assert.Equal(new[] { "mass.imbalance", "operation.open" }, openImbalance.Findings.Select(f => f.Code));
 
+        // Ручной ввод 90 при приёмнике 100: эффективные массы 90 и 100 дают разбаланс 10% вместе с ручным вводом и незакрытостью.
         var openManual = IssueAnalyzer.Analyze(MassOp(manualSource: 90, open: true));
-        Assert.Equal(IssueFlags.ManualInput | IssueFlags.OpenOperation, openManual.Flags);
-        Assert.Equal("ручной ввод · не закрыта", openManual.IssueLabel);
-        Assert.Equal(30, openManual.Priority);
+        Assert.Equal(IssueFlags.Imbalance | IssueFlags.ManualInput | IssueFlags.OpenOperation, openManual.Flags);
+        Assert.Equal("Δ 10% · ручной ввод · не закрыта", openManual.IssueLabel);
+        Assert.Equal(FindingSeverity.Warning, openManual.Severity);
+        Assert.Equal(510, openManual.Priority);
+        Assert.Equal(new[] { "mass.imbalance", "mass.manual", "operation.open" }, openManual.Findings.Select(f => f.Code));
+
+        // Ручной ввод без разбаланса (75/75 при приборных 70/75) — только ручной ввод: приоритет 20.
+        var balancedManual = IssueAnalyzer.Analyze(MassOp(source: 70, receiver: 75, manualSource: 75));
+        Assert.Equal(IssueFlags.ManualInput, balancedManual.Flags);
+        Assert.Equal("ручной ввод", balancedManual.IssueLabel);
+        Assert.Equal(FindingSeverity.Info, balancedManual.Severity);
+        Assert.Equal(20, balancedManual.Priority);
 
         // Нули важнее незакрытости: Severity остаётся Critical.
         var openZero = IssueAnalyzer.Analyze(MassOp(source: 0, receiver: 100, open: true));
@@ -632,7 +648,8 @@ public class DiagnosisBuilderTests
         Assert.Equal(FindingSeverity.Warning, unchanged.Severity);
         Assert.Equal("Тег приёмника не менялся за операцию", unchanged.Title);
         Assert.Contains("Прибор не зафиксировал изменения", unchanged.Detail);
-        Assert.Contains("Проверить, тот ли тег привязан", unchanged.Recommendation!);
+        // Для нулевой массы рекомендация — проверить фактическую перекачку/обновление тега/закрытие операции.
+        Assert.Contains("Проверить, была ли фактическая перекачка; обновляется ли тег/архив; корректно ли закрыта операция.", unchanged.Recommendation!);
         Assert.True(d.HasAlarm);
     }
 
@@ -733,8 +750,8 @@ public class DiagnosisBuilderTests
         Assert.StartsWith("Расхождение 14 т (6,7%): приёмник меньше источника", d.Verdict);
         Assert.Contains("Обе массы подтверждаются тегами", d.Verdict);
         Assert.Contains("расхождение измерений или фактические потери", d.Verdict);
-        Assert.Contains("не нужно", d.Verdict);
         Assert.Contains("Проверить погрешность приборов и фактические потери", d.NextStep);
+        Assert.Contains("не нужно", d.NextStep);
 
         Assert.Equal(
             new[] { "mass.imbalance", "tag.confirmed.source", "tag.confirmed.receiver", "imbalance.confirmed" },
@@ -742,8 +759,8 @@ public class DiagnosisBuilderTests
         var confirmed = d.Findings.Single(f => f.Code == "imbalance.confirmed");
         Assert.Equal(FindingSeverity.Warning, confirmed.Severity);
         Assert.Equal("Расхождение подтверждается приборами с обеих сторон", confirmed.Title);
-        Assert.Contains("масса 210,000 т ≈ Δ тега +210 т", confirmed.Detail);
-        Assert.Contains("масса 196,000 т ≈ Δ тега +196 т", confirmed.Detail);
+        Assert.Contains("масса 210 т ≈ Δ тега +210 т", confirmed.Detail);
+        Assert.Contains("масса 196 т ≈ Δ тега +196 т", confirmed.Detail);
         Assert.Contains("Расхождение 14 т (6,7%)", confirmed.Detail);
         Assert.Contains("фактические потери", confirmed.Detail);
         Assert.NotNull(confirmed.Recommendation);
@@ -772,7 +789,7 @@ public class DiagnosisBuilderTests
         Assert.Equal(-7.5, d.Receiver.MassMinusExpected);
         Assert.InRange(d.Receiver.DifferencePct!.Value, 6.72, 6.73);
         Assert.Equal("масса не подтверждается тегом", d.Receiver.StatusLabel);
-        Assert.Contains("Масса 104,000 т, ожидаемое изменение тега +111,5 т", d.Receiver.StatusDetail);
+        Assert.Equal("Масса 104 т, ожидаемое изменение тега +111,5 т; разница -7,5 т (6,7%).", d.Receiver.StatusDetail);
         Assert.Contains("разница -7,5 т", d.Receiver.StatusDetail);
 
         Assert.StartsWith("Расхождение 16 т (13,3%): приёмник меньше источника", d.Verdict);
@@ -788,7 +805,8 @@ public class DiagnosisBuilderTests
         var mismatch = d.Findings.Single(f => f.Code == "tag.mismatch.receiver");
         Assert.Equal(FindingSeverity.Warning, mismatch.Severity);
         Assert.Equal("Масса приёмника не подтверждается тегом", mismatch.Title);
-        Assert.Contains("Разница +7,5 т", mismatch.Detail);
+        // diff = масса − ожидаемое Δ = 104 − 111,5 = −7,5 → знак сохраняется.
+        Assert.Contains("Разница -7,5 т (6,7%)", mismatch.Detail);
     }
 
     [Fact]
@@ -1094,7 +1112,7 @@ public class DiagnosisBuilderTests
     }
 
     [Fact]
-    public void Missing_tag_with_suggestion_is_informational_and_points_to_suggestion()
+    public void Missing_tag_adds_notag_and_suggestion_findings_and_points_to_binding()
     {
         var op = Make(100, 100, receiverTag: null);
         var context = new TagContext
@@ -1117,6 +1135,14 @@ public class DiagnosisBuilderTests
         Assert.False(d.Receiver.HasReadings);
         Assert.False(d.Receiver.HasTag);
 
+        // Отсутствие тега — всегда Info-вывод (не Warning): это пробел привязки, а не подтверждённая проблема масс.
+        var notag = d.Receiver.Findings.Single(f => f.Code == "tag.notag.receiver");
+        Assert.Equal(FindingSeverity.Info, notag.Severity);
+        Assert.Equal("Тег приёмника не указан", notag.Title);
+        Assert.Contains("В операции отсутствует тег стороны «приёмник»", notag.Detail);
+        Assert.Contains("виртуальная линия", notag.Recommendation!);
+        Assert.Equal(Side.Receiver, notag.Side);
+
         var finding = d.Receiver.Findings.Single(f => f.Code == "tag.suggestion.receiver");
         Assert.Equal(FindingSeverity.Info, finding.Severity);
         Assert.Equal("Тег стороны не указан — есть возможные теги", finding.Title);
@@ -1124,12 +1150,34 @@ public class DiagnosisBuilderTests
         Assert.Contains("в других операциях объекта «Виртуальная линия 12»", finding.Detail);
         Assert.Contains("не подтверждение массы", finding.Recommendation!);
         Assert.Equal(Side.Receiver, finding.Side);
+        Assert.Equal(new[] { "tag.notag.receiver", "tag.suggestion.receiver" }, d.Receiver.Findings.Select(f => f.Code));
 
         Assert.DoesNotContain(d.Findings, f => f.Severity >= FindingSeverity.Warning);
         Assert.False(d.HasAlarm);
         Assert.Equal(FindingSeverity.Info, d.Severity);
-        Assert.Contains("одна сторона подтверждается тегом", d.Verdict);
-        Assert.Equal("Массы в допуске; одна сторона подтверждается тегом, по второй нет полного подтверждения.", d.Verdict);
+        // Отсутствие тега отражается в вердикте как замечание по тегам; следующий шаг — проверить привязку/подсказки.
+        Assert.Equal("Массы в допуске, но есть замечания по тегам: приёмник: тег не указан.", d.Verdict);
+        Assert.Equal(
+            "Проверить привязку тега стороны к объекту/операции; возможные теги из других операций того же объекта — в подсказках и тренде. Если тег есть, но не попадает в операцию — проверить выгрузку/закрытие.",
+            d.NextStep);
+    }
+
+    [Fact]
+    public void Both_tags_missing_are_reported_as_two_notag_warnings_with_binding_next_step()
+    {
+        var op = Make(100, 100, sourceTag: null, receiverTag: null);
+        var d = Diagnose(op, cache: null);
+
+        Assert.Equal(SideTagState.NoTag, d.Source.State);
+        Assert.Equal(SideTagState.NoTag, d.Receiver.State);
+        Assert.Equal(new[] { "tag.notag.source", "tag.notag.receiver" }, Codes(d));
+        Assert.All(d.Findings, f => Assert.Equal(FindingSeverity.Info, f.Severity));
+        Assert.False(d.HasAlarm);
+        Assert.Equal(FindingSeverity.Info, d.Severity);
+        Assert.Equal("Массы в допуске, но есть замечания по тегам: источник: тег не указан; приёмник: тег не указан.", d.Verdict);
+        Assert.Equal(
+            "Проверить привязку тега стороны к объекту/операции; возможные теги из других операций того же объекта — в подсказках и тренде. Если тег есть, но не попадает в операцию — проверить выгрузку/закрытие.",
+            d.NextStep);
     }
 
     [Fact]
@@ -1152,9 +1200,9 @@ public class DiagnosisBuilderTests
         Assert.Equal(SideTagState.Inconsistent, bad.Source.State);
         Assert.False(bad.Source.ConfirmedByTag);
         Assert.Equal(93, bad.Source.ExpectedTagDelta);
-        Assert.Equal(7, bad.Source.MassMinusExpected);
-        Assert.Equal(7, bad.Source.DifferencePct);
-        Assert.Equal("Масса 100,000 т, ожидаемое изменение тега +93 т; разница +7 т (7%).", bad.Source.StatusDetail);
+        Assert.Equal(7, bad.Source.MassMinusExpected!.Value, 9);
+        Assert.Equal(7, bad.Source.DifferencePct!.Value, 9);
+        Assert.Equal("Масса 100 т, ожидаемое изменение тега +93 т; разница +7 т (7%).", bad.Source.StatusDetail);
         var finding = bad.Source.Findings.Single(f => f.Code == "tag.mismatch.source");
         Assert.Equal(FindingSeverity.Warning, finding.Severity);
         Assert.Equal("Масса источника не подтверждается тегом", finding.Title);
@@ -1177,7 +1225,7 @@ public class DiagnosisBuilderTests
         var strict = Diagnose(op, cache, options: new DiagnosisOptions { ThresholdPct = 5.0 });
         Assert.True(strict.HasImbalance);
         Assert.Equal(IssueFlags.Imbalance, strict.Assessment.Flags);
-        Assert.StartsWith("Расхождение 8 т (7,41%): приёмник больше источника", strict.Verdict);
+        Assert.StartsWith("Расхождение 8 т (7,4%): приёмник больше источника", strict.Verdict);
         Assert.Contains("Обе массы подтверждаются тегами", strict.Verdict);
         Assert.True(strict.Source.ConfirmedByTag);
         Assert.True(strict.Receiver.ConfirmedByTag);

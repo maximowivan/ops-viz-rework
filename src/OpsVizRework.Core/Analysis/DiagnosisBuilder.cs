@@ -139,6 +139,13 @@ public static class DiagnosisBuilder
             state = SideTagState.NoTag;
             statusLabel = "тег не указан";
             statusDetail = "В операции не указан тег этой стороны.";
+            findings.Add(new Finding(
+                $"tag.notag.{side.ToString().ToLowerInvariant()}",
+                FindingSeverity.Info,
+                $"Тег {side.RuGenitive()} не указан",
+                $"В операции отсутствует тег стороны «{side.Ru()}»; подтвердить массу по прибору нельзя.",
+                "Проверить привязку тега к объекту/операции. Если тег не хранится в операции (например, виртуальная линия), искать его в других операциях объекта и в связанных тегах.",
+                side));
             var suggestions = tagContext.Suggestions.Where(s => s.Side == side).Take(3).ToList();
             if (suggestions.Count > 0)
             {
@@ -180,6 +187,19 @@ public static class DiagnosisBuilder
             return Result();
         }
 
+        // Одна граница не читалась вовсе (в кэше только одна запись): это не «в PI нет
+        // значения», а «PI прочитан не полностью». Не выдаём преждевременный NoData.
+        if (startReading is null || endReading is null)
+        {
+            state = SideTagState.NotRead;
+            statusLabel = "PI прочитан не полностью";
+            var missingBounds = new List<string>();
+            if (startReading is null) missingBounds.Add("начало");
+            if (endReading is null) missingBounds.Add("конец");
+            statusDetail = $"Не читались значения PI на {(string.Join(" и ", missingBounds))} операции.";
+            return Result();
+        }
+
         var startValue = startReading?.Value;
         var endValue = endReading?.Value;
         if (startValue is null || endValue is null)
@@ -203,7 +223,9 @@ public static class DiagnosisBuilder
         isStale = (startReading?.IsStale(options.StaleAfter) ?? false) || (endReading?.IsStale(options.StaleAfter) ?? false);
         var evaluation = TagSemantics.Evaluate(startValue.Value, endValue.Value, kind, side);
         signedDelta = evaluation.SignedDelta;
-        expectedDelta = evaluation.ExpectedPositiveDelta;
+        // При аномалии направления ожидаемое изменение не определено (как и при сбросе):
+        // сравнивать массу с нулём и показывать «масса − Δ» было бы бессмысленно.
+        expectedDelta = evaluation.DirectionAnomaly ? null : evaluation.ExpectedPositiveDelta;
 
         if (!mass.HasValue)
         {
@@ -416,13 +438,43 @@ public static class DiagnosisBuilder
             var pct = Num.Pct(assessment.Operation.DeltaPct);
             var head = $"Расхождение {Num.Tons(Math.Abs(delta))} ({pct}%): {sign}";
 
+            // Сопутствующие замечания по тегам (сброс/направление/устаревание) не должны
+            // теряться в вердикте о разбалансе, даже если они относятся к «другой» стороне.
+            var caveats = new List<string>();
+            var caveatActions = new HashSet<string>();
+            foreach (var side in new[] { source, receiver })
+            {
+                var name = side.Side.Ru();
+                if (side.State == SideTagState.ResetSuspected)
+                {
+                    caveats.Add($"{name}: подозрение на сброс/обнуление сумматора");
+                    caveatActions.Add("reset");
+                }
+                else if (side.State == SideTagState.DirectionAnomaly)
+                {
+                    caveats.Add($"{name}: тег изменился не в ту сторону");
+                    caveatActions.Add("direction");
+                }
+                if (side.IsStale && (side.Mass ?? 0) > 0)
+                {
+                    caveats.Add($"{name}: значение PI устарело");
+                    caveatActions.Add("stale");
+                }
+            }
+            var caveatText = caveats.Count > 0 ? " При этом: " + string.Join("; ", caveats) + "." : "";
+            var caveatNext = caveatActions.Contains("reset") || caveatActions.Contains("direction")
+                ? " Также проверить тег с замечанием (сброс/направление) в тренде — его Δ недостоверна."
+                : caveatActions.Contains("stale")
+                    ? " Также проверить актуальность и обновление тега: значение PI устарело."
+                    : "";
+
             var srcGood = source.ConfirmedByTag == true;
             var dstGood = receiver.ConfirmedByTag == true;
             if (srcGood && dstGood)
             {
                 return (
-                    head + ". Обе массы подтверждаются тегами — это расхождение измерений или фактические потери, а не ошибка ввода масс.",
-                    "Проверить погрешность приборов и фактические потери; данные I-OMS по обеим сторонам согласуются с тегами. Искать ошибку в массе операции не нужно.");
+                    head + ". Обе массы подтверждаются тегами — это расхождение измерений или фактические потери, а не ошибка ввода масс." + caveatText,
+                    "Проверить погрешность приборов и фактические потери; данные I-OMS по обеим сторонам согласуются с тегами. Искать ошибку в массе операции не нужно." + caveatNext);
             }
 
             var bad = new List<SideDiagnosis>();
@@ -439,7 +491,7 @@ public static class DiagnosisBuilder
                 var nextBad = bad.Any(s => s.State == SideTagState.TagUnchanged)
                     ? "Проверить, тот ли тег привязан к стороне и обновляется ли он; откуда взялась масса (ручной ввод/пересчёт/закрытие) и что показывает аудит."
                     : "Сверить массу неподтверждённой стороны с Δ её тега; проверить ручной ввод, аудит и пересчёт/закрытие операции. Если теги исправны — искать причину в учёте, а не в приборах.";
-                return (head + $". {who}: {details}.{goodText}", nextBad);
+                return (head + $". {who}: {details.TrimEnd('.')}.{goodText}" + caveatText, nextBad + caveatNext);
             }
 
             // Ни одна сторона не подтверждена явно: нет тега / не читали / сброс / нет данных.
@@ -466,7 +518,9 @@ public static class DiagnosisBuilder
                 : source.IsResetSuspected || receiver.IsResetSuspected
                     ? "Проверить сброс/обнуление сумматора в тренде; арифметическую Δ тега использовать нельзя. После проверки тегов решить, чья сторона не подтверждается."
                     : "Проверить отсутствующие теги/значения PI и ручной ввод; после чтения PI сравнить каждую массу с Δ её тега.";
-            return (head + "." + tail, nextUnclear);
+            var unclearCaveat = caveatActions.Contains("stale") ? " При этом значение PI устарело." : "";
+            var unclearNext = caveatActions.Contains("stale") ? " Также проверить актуальность и обновление тега." : "";
+            return (head + "." + tail + unclearCaveat, nextUnclear + unclearNext);
         }
 
         // Нет проблем с массами: ручной ввод / незакрытая / здорово / только замечания по тегам.
@@ -503,6 +557,10 @@ public static class DiagnosisBuilder
                 case SideTagState.NoData:
                     warnings.Add($"{name}: в PI нет значений на границах операции");
                     warningActions.Add("read");
+                    break;
+                case SideTagState.NoTag:
+                    warnings.Add($"{name}: тег не указан");
+                    warningActions.Add("notag");
                     break;
             }
             if (side.IsStale && (side.Mass ?? 0) > 0)
@@ -552,6 +610,8 @@ public static class DiagnosisBuilder
             nextStep = "Проверить, обновляется ли тег и не оборвался ли сбор; сравнить с трендом около границы операции.";
         else if (warningActions.Contains("tag"))
             nextStep = "Проверить, тот ли тег привязан к стороне, и не было ли параллельного прихода/расхода; сверить тренд.";
+        else if (warningActions.Contains("notag"))
+            nextStep = "Проверить привязку тега стороны к объекту/операции; возможные теги из других операций того же объекта — в подсказках и тренде. Если тег есть, но не попадает в операцию — проверить выгрузку/закрытие.";
         else if (assessment.HasManualInput)
             nextStep = "Сверить ручной ввод с приборными значениями и журналом аудита: ручная масса заменяет приборную в расчёте.";
         else if (assessment.IsOpen)

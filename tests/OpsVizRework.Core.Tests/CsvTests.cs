@@ -530,7 +530,7 @@ public class OperationsCsvTests
     }
 
     [Fact]
-    public void Write_rounds_masses_to_three_decimals_and_reads_negative_measured_as_missing()
+    public void Write_rounds_masses_to_three_decimals_and_blanks_negative_measured_and_Read_sanitizes_raw_minus()
     {
         var path = CsvPrimitivesTests.TempPath();
         try
@@ -554,7 +554,10 @@ public class OperationsCsvTests
             var rows = Csv.ReadRows(path);
             Assert.Equal("1234,568", rows[1][6]);
             Assert.Equal("0", rows[1][7]);
-            Assert.Equal("-5", rows[2][6]);
+            // Модель Operation трактует отрицательную приборную массу как «нет данных»
+            // даже при прямой конструкции: эффективная масса null → колонка пустая.
+            Assert.Equal("", rows[2][6]);
+            Assert.Equal("10", rows[2][7]);
 
             var loaded = OperationsCsv.Read(path);
             Assert.Equal(1234.568, loaded[0].SourceMeasuredMass);
@@ -564,6 +567,19 @@ public class OperationsCsvTests
             Assert.Null(loaded[1].SourceMeasuredMass); // отрицательная приборная масса = нет данных
             Assert.Null(loaded[1].SourceMass);
             Assert.Equal(10.0, loaded[1].ReceiverMass);
+
+            // Внешний CSV может содержать отрицательную приборную массу числом:
+            // OperationsCsv.Read санирует её в null (ноль при этом сохраняется).
+            var raw =
+                string.Join(';', ExpectedHeaders) + "\r\n" +
+                "ДЕМО:В;ДЕМО:Г;07.12.2026 13:00:00;07.12.2026 14:00:00;Дизель;Дизель;-5;0;uid-neg;T1;T2;;;\r\n";
+            File.WriteAllText(path, raw, new UTF8Encoding(true));
+            var rawLoaded = Assert.Single(OperationsCsv.Read(path));
+            Assert.Null(rawLoaded.SourceMeasuredMass);
+            Assert.Null(rawLoaded.SourceMass);
+            Assert.Equal(0.0, rawLoaded.ReceiverMeasuredMass); // ноль — валидный ноль
+            Assert.Equal(0.0, rawLoaded.ReceiverMass);
+            Assert.True(rawLoaded.NoData);
         }
         finally
         {

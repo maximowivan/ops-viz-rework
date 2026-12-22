@@ -1297,8 +1297,13 @@ public class DemoTests
         AssertNoAlarmFindings(d);
         Assert.Equal(FindingSeverity.Info, d.Severity);
         Assert.False(d.HasAlarm);
-        AssertHasText(d.Verdict, "одна сторона подтверждается тегом, по второй нет полного подтверждения");
-        AssertHasText(d.NextStep, "При необходимости прочитать PI");
+        // Отсутствие тега приёмника — замечание в вердикте (не Warning-finding): масса подтверждена
+        // источником, но сторона приёмника тегом не проверена; в следующем шаге — привязка тега и подсказки.
+        AssertHasText(d.Verdict, "Массы в допуске");
+        AssertHasText(d.Verdict, "замечания по тегам");
+        AssertHasText(d.Verdict, "приёмник: тег не указан");
+        AssertHasText(d.NextStep, "Проверить привязку тега стороны");
+        AssertHasText(d.NextStep, "возможные теги из других операций");
     }
 
     [Fact]

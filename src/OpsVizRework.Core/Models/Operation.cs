@@ -32,11 +32,17 @@ public sealed record Operation
     /// <summary>Номер строки в источнике (1-based), используется как стабильный ключ в рамках смены.</summary>
     public int RowNumber { get; init; }
 
-    /// <summary>Эффективная масса источника: ручной ввод (&gt; 0) имеет приоритет.</summary>
-    public double? SourceMass => ManualSourceMass is > 0 ? ManualSourceMass : SourceMeasuredMass;
+    /// <summary>
+    /// Эффективная масса источника: ручной ввод (&gt; 0) имеет приоритет.
+    /// Отрицательная приборная масса трактуется как «нет данных» даже при прямой
+    /// конструкции объекта (загрузчики санируют её заранее).
+    /// </summary>
+    public double? SourceMass => ManualSourceMass is > 0 ? ManualSourceMass
+        : SourceMeasuredMass is >= 0 ? SourceMeasuredMass : null;
 
-    /// <summary>Эффективная масса приёмника: ручной ввод (&gt; 0) имеет приоритет.</summary>
-    public double? ReceiverMass => ManualReceiverMass is > 0 ? ManualReceiverMass : ReceiverMeasuredMass;
+    /// <summary>Эффективная масса приёмника: ручной ввод (&gt; 0) имеет приоритет; отрицательная приборная — нет данных.</summary>
+    public double? ReceiverMass => ManualReceiverMass is > 0 ? ManualReceiverMass
+        : ReceiverMeasuredMass is >= 0 ? ReceiverMeasuredMass : null;
 
     /// <summary>Фактически применённый ручной ввод источника (только &gt; 0).</summary>
     public double? AppliedManualSourceMass => ManualSourceMass is > 0 ? ManualSourceMass : null;
@@ -100,4 +106,3 @@ public sealed record Operation
         SourceName, ReceiverName, SourceProduct, ReceiverProduct, SourceTag, ReceiverTag, Uid, ShiftMasses
     });
 }
-
