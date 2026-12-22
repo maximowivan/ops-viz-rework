@@ -28,6 +28,8 @@ public partial class SchemaPage : UserControl
 {
     private const int MaxOverlayOps = 60;
     private const string AllProductsLabel = "Все продукты";
+    /// <summary>Сколько продуктов показывать в легенде по умолчанию; остальные — в выпадающем списке.</summary>
+    private const int LegendTopProducts = 4;
 
     private static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
     private static readonly FontFamily UiFont = new("Segoe UI");
@@ -878,22 +880,43 @@ public partial class SchemaPage : UserControl
         }
         LegendStrip.IsVisible = true;
 
-        // Продукты — по убыванию суммарной массы на схеме.
+        // Продукты — по убыванию суммарной массы на схеме. В легенде по умолчанию только
+        // самые крупные (иначе на большой выгрузке список продуктов занимает пол-экрана
+        // и отбирает место у самой схемы). Полный список — по кнопке «Ещё N продуктов».
         var totals = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         foreach (var edge in _graph.Edges)
             foreach (var kv in edge.Products)
                 totals[kv.Key] = totals.TryGetValue(kv.Key, out var m) ? m + kv.Value : kv.Value;
-        foreach (var kv in totals.OrderByDescending(k => k.Value).ThenBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+        var allProducts = totals
+            .OrderByDescending(k => k.Value)
+            .ThenBy(k => k.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(kv => (Name: kv.Key, Mass: kv.Value))
+            .ToList();
+        foreach (var product in allProducts.Take(LegendTopProducts))
         {
             var swatch = new Border
             {
                 Width = 18,
                 Height = 4,
                 CornerRadius = new CornerRadius(2),
-                Background = GraphPalette.ProductBrush(kv.Key),
+                Background = GraphPalette.ProductBrush(product.Name),
                 VerticalAlignment = VerticalAlignment.Center
             };
-            LegendPanel.Children.Add(LegendItem(swatch, kv.Key, InkSoftBrush));
+            var item = LegendItem(swatch, product.Name, InkSoftBrush);
+            ToolTip.SetTip(item, $"{product.Name} — {product.Mass.ToString("N1", Ru)} т");
+            LegendPanel.Children.Add(item);
+        }
+        var hiddenProducts = allProducts.Count - LegendTopProducts;
+        if (hiddenProducts > 0)
+        {
+            var more = new Button
+            {
+                Content = $"Ещё {hiddenProducts} {Plural(hiddenProducts, "продукт", "продукта", "продуктов")} ▾",
+                Classes = { "legend-more" }
+            };
+            ToolTip.SetTip(more, "Открыть полный список продуктов на схеме");
+            more.Flyout = new Flyout { Content = BuildProductListFlyout(allProducts) };
+            LegendPanel.Children.Add(more);
         }
 
         var kinds = _graph.Nodes.Select(n => n.Kind).Distinct().OrderBy(k => (int)k).ToList();
@@ -929,6 +952,69 @@ public partial class SchemaPage : UserControl
             LegendPanel.Children.Add(LegendItem(DotSample(GraphPalette.Danger), $"критично: {_graph.CriticalOperationCount}", DangerBrush));
         if (_graph.WarningOperationCount > 0)
             LegendPanel.Children.Add(LegendItem(DotSample(GraphPalette.Warning), $"разбаланс: {_graph.WarningOperationCount}", WarningBrush));
+    }
+
+    /// <summary>Содержимое выпадающего списка «Ещё N продуктов»: все продукты с цветом и суммарной массой.</summary>
+    private static Control BuildProductListFlyout(IReadOnlyList<(string Name, double Mass)> products)
+    {
+        var list = new StackPanel { Spacing = 1 };
+        foreach (var product in products)
+        {
+            var swatch = new Border
+            {
+                Width = 18,
+                Height = 4,
+                CornerRadius = new CornerRadius(2),
+                Background = GraphPalette.ProductBrush(product.Name),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var name = new TextBlock
+            {
+                Text = product.Name,
+                FontFamily = UiFont,
+                FontSize = 12,
+                Foreground = InkBrush,
+                TextWrapping = TextWrapping.Wrap,
+                MaxWidth = 320,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var row = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 8,
+                Margin = new Thickness(0, 3, 0, 3)
+            };
+            row.Children.Add(swatch);
+            row.Children.Add(name);
+            ToolTip.SetTip(row, $"{product.Name} — {product.Mass.ToString("N1", Ru)} т");
+            list.Children.Add(row);
+        }
+
+        var body = new StackPanel { Spacing = 0 };
+        body.Children.Add(new TextBlock
+        {
+            Text = $"Продукты на схеме · {products.Count}",
+            FontFamily = UiFont,
+            FontSize = 11,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = MutedBrush,
+            Margin = new Thickness(0, 0, 0, 6)
+        });
+        body.Children.Add(new ScrollViewer
+        {
+            MaxHeight = 300,
+            Content = list
+        });
+        return new Border
+        {
+            Width = 380,
+            Padding = new Thickness(12, 10, 12, 10),
+            Background = WhiteBrush,
+            BorderBrush = CardStroke,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            Child = body
+        };
     }
 
     private static Control LegendItem(Control? swatch, string text, IBrush foreground)
