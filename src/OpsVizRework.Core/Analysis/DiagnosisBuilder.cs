@@ -261,7 +261,7 @@ public static class DiagnosisBuilder
                 $"tag.direction.{side.ToString().ToLowerInvariant()}",
                 FindingSeverity.Warning,
                 $"Тег {side.RuGenitive()} изменился не в ту сторону",
-                statusDetail + " Для массы/запаса в ёмкости ожидается " + (side == Side.Source ? "снижение при откачке." : "рост при приходе."),
+                statusDetail + " Для массы/уровня резервуара ожидается " + (side == Side.Source ? "снижение при откачке." : "рост при приходе."),
                 "Проверить, тот ли тег привязан к стороне, и не было ли параллельного прихода/расхода в ёмкости; сверить тренд.",
                 side));
         }
@@ -310,7 +310,8 @@ public static class DiagnosisBuilder
                 var directionNote = kind switch
                 {
                     TagKind.Totalizer => "прирост сумматора",
-                    TagKind.Inventory => side == Side.Source ? "снижение запаса в ёмкости" : "прирост запаса в ёмкости",
+                    TagKind.TankMass => side == Side.Source ? "снижение массы резервуара" : "прирост массы резервуара",
+                    TagKind.Level => side == Side.Source ? "снижение уровня в резервуаре" : "прирост уровня в резервуаре",
                     _ => "изменение тега по модулю (направление не проверялось)"
                 };
                 findings.Add(new Finding(

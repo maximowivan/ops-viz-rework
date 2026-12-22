@@ -19,7 +19,7 @@ public static class GraphObjectKindExtensions
         GraphObjectKind.Tank => "Резервуар",
         GraphObjectKind.Unit => "Установка",
         GraphObjectKind.Line => "Линия",
-        _ => "Объект"
+        _ => "Прочий объект"
     };
 
     /// <summary>Короткая буква для иконки на карточке узла.</summary>

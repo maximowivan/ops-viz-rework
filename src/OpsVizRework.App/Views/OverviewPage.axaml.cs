@@ -83,12 +83,12 @@ public partial class OverviewPage : UserControl
         if (_vm.CurrentPage != AppPage.Overview || _vm.IsBusy) return;
         if (_vm.IsEmpty)
         {
-            _vm.SetStatus("Сводка по смене: данные ещё не загружены — загрузите смену из базы, откройте файл или демо-набор.");
+        _vm.SetStatus("Выбранный период: данные ещё не загружены — загрузите операции из базы, откройте файл или демо-набор.");
             return;
         }
         _vm.SetStatus(_ovm.AttentionCount > 0
-            ? $"Обзор смены: операций — {_ovm.TotalCount}, требуют разбора — {_ovm.AttentionCount}."
-            : $"Обзор смены: операций — {_ovm.TotalCount}, явных проблем нет.");
+            ? $"Обзор периода: операций — {_ovm.TotalCount}, требуют разбора — {_ovm.AttentionCount}."
+            : $"Обзор периода: операций — {_ovm.TotalCount}, явных проблем нет.");
     }
 
     private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

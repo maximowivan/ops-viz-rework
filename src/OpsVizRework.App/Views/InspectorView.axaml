@@ -322,7 +322,7 @@
                   <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                     <TextBlock Text="ТЕГИ И PI" Classes="eyebrow" VerticalAlignment="Center" />
                     <Border Background="{StaticResource SurfaceMutedBrush}" CornerRadius="8" Padding="6,1" VerticalAlignment="Center"
-                            ToolTip.Tip="Тип тега определяется по имени (эвристика): суточный сумматор, масса/запас в ёмкости или тип не определён. Это предположение, а не паспорт тега.">
+                            ToolTip.Tip="Тип тега определяется по имени (эвристика): суточный сумматор (Q_…SUM…, Q_…DAY…), масса резервуара (M_R…, M_E…, M_LINEREZ…, MASS…), уровень резервуара (LEVEL…) или другой тег (давление, температура, мгновенный расход и т.п.). Это предположение, а не паспорт тега.">
                       <TextBlock Text="тип — по имени" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
                     </Border>
                   </StackPanel>
@@ -436,13 +436,13 @@
                             <Border Height="1" Background="{StaticResource BorderSoftBrush}" Margin="0,0,0,1" />
                             <Grid ColumnDefinitions="*,Auto">
                               <TextBlock Text="Δ тега (конец − начало)" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"
-                                         ToolTip.Tip="Фактическое изменение показаний: конец минус начало. Для запаса в ёмкости источника оно отрицательное; при сбросе сумматора арифметическая Δ недействительна." />
+                                         ToolTip.Tip="Фактическое изменение показаний: конец минус начало. Для массы/уровня резервуара источника оно отрицательное; при сбросе суточного сумматора арифметическая Δ недействительна." />
                               <TextBlock Grid.Column="1" Text="{Binding DeltaRowText}" FontFamily="Bahnschrift, Segoe UI" FontSize="12.5" FontWeight="SemiBold"
                                          Foreground="{Binding DeltaRowBrush}" VerticalAlignment="Center" Margin="6,0,0,0" />
                             </Grid>
                             <Grid ColumnDefinitions="*,Auto">
                               <TextBlock Text="Ожидаемое изменение" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"
-                                         ToolTip.Tip="Положительная величина изменения тега, соответствующая расходу с учётом типа тега: прирост сумматора, снижение запаса источника или прирост запаса приёмника." />
+                                         ToolTip.Tip="Положительная величина изменения тега, соответствующая расходу с учётом типа тега: прирост суточного сумматора, снижение массы/уровня резервуара у источника или прирост у приёмника." />
                               <TextBlock Grid.Column="1" Text="{Binding ExpectedRowText}" FontFamily="Bahnschrift, Segoe UI" FontSize="12.5" FontWeight="SemiBold"
                                          Foreground="{Binding ExpectedRowBrush}" VerticalAlignment="Center" Margin="6,0,0,0" />
                             </Grid>
@@ -477,7 +477,7 @@
               </StackPanel>
 
               <!-- ============ 6. Связанные теги и операции ============ -->
-              <TextBlock IsVisible="{Binding HasNoRelated}" Text="Связанных тегов и операций не найдено — теги операции больше нигде в смене не встречаются." FontSize="11.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="2,0,0,0" />
+                        <TextBlock IsVisible="{Binding HasNoRelated}" Text="Связанных тегов и операций не найдено — теги операции больше нигде в выбранном периоде не встречаются." FontSize="11.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="2,0,0,0" />
               <StackPanel Spacing="7" IsVisible="{Binding HasRelated}">
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">

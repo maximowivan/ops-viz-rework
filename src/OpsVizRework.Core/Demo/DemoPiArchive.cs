@@ -236,5 +236,5 @@ public sealed class DemoPiArchive
     }
 
     public override string ToString() =>
-        string.Create(CultureInfo.InvariantCulture, $"DemoPiArchive: {_tags.Count} тегов, смена {ShiftStart:dd.MM.yyyy HH:mm:ss} — {ShiftEnd:dd.MM.yyyy HH:mm:ss}");
+        string.Create(CultureInfo.InvariantCulture, $"DemoPiArchive: {_tags.Count} тегов, период {ShiftStart:dd.MM.yyyy HH:mm:ss} — {ShiftEnd:dd.MM.yyyy HH:mm:ss}");
 }

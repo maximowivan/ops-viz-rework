@@ -190,7 +190,7 @@ public static class ReportBuilder
         var anyTag = diagnosis.Source.Tag is not null || diagnosis.Receiver.Tag is not null;
         if (anyTag)
         {
-            sb.AppendLine("_Тип тега определён по имени (эвристика): «суточный сумматор» ожидается растущим, «масса/запас в ёмкости» у источника убывает, у приёмника растёт; для типа «не определён» сравнивается модуль изменения._");
+            sb.AppendLine("_Тип тега определён по имени (эвристика): «суточный сумматор» (Q_…SUM…, Q_…DAY…) ожидается растущим; «масса резервуара» (M_R…, M_E…, M_LINEREZ…, MASS…) и «уровень резервуара» у источника убывают, у приёмника растут; для «другого тега» (давление, температура, мгновенный расход и т.п.) сравнивается модуль изменения. Сброс/обнуление ищется только у суточного сумматора._");
             sb.AppendLine();
         }
         if (diagnosis.Source.IsStale || diagnosis.Receiver.IsStale)
@@ -246,7 +246,7 @@ public static class ReportBuilder
         var demo = IsDemoContext(providerName, title, list.Select(d => d.Operation));
         var sb = new StringBuilder();
 
-        sb.AppendLine("# Сводка по смене");
+        sb.AppendLine("# Сводка за выбранный период");
         sb.AppendLine();
         sb.AppendLine($"- **Источник:** {(title.Length > 0 ? title : "не указан")}");
         sb.AppendLine($"- **Сформировано:** {FormatDateTime(generatedAt)} · **PI:** {ProviderText(providerName)} · **Допуск:** {Num.Short(thresholdPct, "0.##")}%");

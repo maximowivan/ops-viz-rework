@@ -356,8 +356,8 @@ public class ReportTests
         Assert.Contains("_Замечаний и подтверждений по операции нет._", md);
         Assert.Contains("_Значения PI на границах операции не читались — подтверждение масс тегами не проверено._", md);
         Assert.Contains("_Значения PI на границах операции не читались: в таблице только теги и статусы; подтверждение масс тегами не проверено._", md);
-        Assert.Contains("| Источник | `Q_NR_SRC:T` | суточный сумматор | 100,000 | — | — | — | — | — | PI не прочитан |", md);
-        Assert.Contains("| Приёмник | `Q_NR_DST:T` | суточный сумматор | 100,000 | — | — | — | — | — | PI не прочитан |", md);
+        Assert.Contains("| Источник | `Q_NR_SRC:T` | другой тег | 100,000 | — | — | — | — | — | PI не прочитан |", md);
+        Assert.Contains("| Приёмник | `Q_NR_DST:T` | другой тег | 100,000 | — | — | — | — | — | PI не прочитан |", md);
         Assert.DoesNotContain("(архив", md);
 
         // Демо-маркер срабатывает и по данным операции, даже если имя провайдера PI не «демо».
@@ -525,7 +525,7 @@ public class ReportTests
 
         var md = ReportBuilder.BuildSummaryMarkdown(list, "Смена 22.12.2026 (тест)", Generated, 5.0, "PI");
 
-        Assert.StartsWith("# Сводка по смене\n", md);
+        Assert.StartsWith("# Сводка за выбранный период\n", md);
         Assert.Contains("- **Источник:** Смена 22.12.2026 (тест)", md);
         Assert.Contains("- **Сформировано:** 22.12.2026 17:30:00 · **PI:** PI · **Допуск:** 5%", md);
         Assert.DoesNotContain("Демо-набор", md);

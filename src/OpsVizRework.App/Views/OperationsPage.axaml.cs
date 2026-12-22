@@ -107,18 +107,18 @@ public partial class OperationsPage : UserControl
     {
         if (_vm.IsEmpty)
         {
-            _vm.SetStatus("Операции смены: данные ещё не загружены — загрузите смену из базы, откройте файл или демо-набор.");
+        _vm.SetStatus("Операции периода: данные ещё не загружены — загрузите операции из базы, откройте файл или демо-набор.");
             return;
         }
         if (_ovm.TotalCount == 0)
         {
-            _vm.SetStatus($"Операции смены: за период {_vm.PeriodText} операций нет.");
+        _vm.SetStatus($"Операции периода: за выбранный период {_vm.PeriodText} операций нет.");
             return;
         }
         var attention = _ovm.CountAttention;
         var text = _ovm.ShownCount == _ovm.TotalCount
-            ? $"Операции смены: показано {_ovm.TotalCount}, отмечено {_ovm.MarkedCount}, требуют внимания {attention}."
-            : $"Операции смены: показано {_ovm.ShownCount} из {_ovm.TotalCount}, отмечено {_ovm.MarkedCount}, требуют внимания {attention}.";
+            ? $"Операции периода: показано {_ovm.TotalCount}, отмечено {_ovm.MarkedCount}, требуют внимания {attention}."
+            : $"Операции периода: показано {_ovm.ShownCount} из {_ovm.TotalCount}, отмечено {_ovm.MarkedCount}, требуют внимания {attention}.";
         _vm.SetStatus(text);
     }
 
@@ -218,7 +218,7 @@ public partial class OperationsPage : UserControl
         if (_vm.IsEmpty)
         {
             SetEmpty(false, "IconList", "Операции ещё не загружены",
-                "Загрузите смену из I-OMS, откройте выгрузку Excel/CSV или посмотрите демо-набор — здесь появится таблица операций с поиском, отметками и экспортом.");
+                "Загрузите операции из I-OMS, откройте выгрузку Excel/CSV или посмотрите демо-набор — здесь появится таблица операций с поиском, отметками и экспортом.");
             EmptyResetButton.IsVisible = false;
             EmptyFromDbButton.IsVisible = true;
             EmptyOpenFileButton.IsVisible = true;

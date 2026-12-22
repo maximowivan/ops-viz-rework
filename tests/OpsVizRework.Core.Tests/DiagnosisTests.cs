@@ -285,18 +285,28 @@ public class IssueAnalyzerTests
 public class TagSemanticsTests
 {
     [Theory]
-    [InlineData("DEMO:1140:M_R5:L", TagKind.Inventory)]
-    [InlineData("M_R5:L", TagKind.Inventory)]
-    [InlineData("m_r5:l", TagKind.Inventory)]
-    [InlineData("DEMO:1150:MASS_R6", TagKind.Inventory)]
-    [InlineData("DEMO:1160:M_LEVEL_R7", TagKind.Inventory)]
-    [InlineData("УРОВЕНЬ_Резервуар_1", TagKind.Inventory)]
+    [InlineData("DEMO:1140:M_R5:L", TagKind.TankMass)]
+    [InlineData("M_R5:L", TagKind.TankMass)]
+    [InlineData("m_r5:l", TagKind.TankMass)]
+    [InlineData("DEMO:1150:MASS_R6", TagKind.TankMass)]
+    // Реальные теги массы резервуара из выгрузки «Просмотр операций_v5 — копия.xlsm».
+    [InlineData("751:M_E9:O", TagKind.TankMass)]
+    [InlineData("719:M_R22:O", TagKind.TankMass)]
+    [InlineData("NPZ:M_LINEREZ_NEFT:L", TagKind.TankMass)]
+    [InlineData("718:M_R23:C", TagKind.TankMass)]
+    [InlineData("DEMO:1160:M_LEVEL_R7", TagKind.Level)]
+    [InlineData("УРОВЕНЬ_Резервуар_1", TagKind.Level)]
     [InlineData("DEMO:1130:Q_BENZIN_OUT_SUM:T", TagKind.Totalizer)]
     [InlineData("Q_SRC_TOT:T", TagKind.Totalizer)]
     [InlineData("q_out_sum:t", TagKind.Totalizer)]
-    [InlineData("MASSFLOW_1", TagKind.Totalizer)]
+    [InlineData("N449:Q_BENZ_KK_V_E7101_VX_DAY:T", TagKind.Totalizer)]
+    [InlineData("1210:Q_GAZ_KOMP_VN_DAY:C", TagKind.Totalizer)]
     [InlineData("TOTAL_OUT", TagKind.Totalizer)]
     [InlineData("P_TEMP_1", TagKind.Unknown)]
+    [InlineData("265:P_DAVLENIE_1:T", TagKind.Unknown)]
+    [InlineData("269:Q_INSTANT_FLOW:T", TagKind.Unknown)]
+    [InlineData("MASSFLOW_1", TagKind.Unknown)]
+    [InlineData("TEMP_123", TagKind.Unknown)]
     [InlineData("  ", TagKind.Unknown)]
     [InlineData("", TagKind.Unknown)]
     [InlineData(null, TagKind.Unknown)]
@@ -309,11 +319,15 @@ public class TagSemanticsTests
     public void Kind_labels_are_human_readable_and_distinct()
     {
         Assert.Equal("суточный сумматор", TagSemantics.KindLabel(TagKind.Totalizer));
-        Assert.Equal("масса/запас в ёмкости", TagSemantics.KindLabel(TagKind.Inventory));
-        Assert.Equal("тип не определён", TagSemantics.KindLabel(TagKind.Unknown));
+        Assert.Equal("масса резервуара", TagSemantics.KindLabel(TagKind.TankMass));
+        Assert.Equal("уровень резервуара", TagSemantics.KindLabel(TagKind.Level));
+        Assert.Equal("другой тег", TagSemantics.KindLabel(TagKind.Unknown));
         Assert.Equal("сумматор", TagSemantics.KindShort(TagKind.Totalizer));
-        Assert.Equal("запас", TagSemantics.KindShort(TagKind.Inventory));
-        Assert.Equal("тег", TagSemantics.KindShort(TagKind.Unknown));
+        Assert.Equal("масса резервуара", TagSemantics.KindShort(TagKind.TankMass));
+        Assert.Equal("уровень", TagSemantics.KindShort(TagKind.Level));
+        Assert.Equal("прочий тег", TagSemantics.KindShort(TagKind.Unknown));
+        // Исторический алиас Inventory указывает на тот же вид, что TankMass.
+        Assert.Equal(TagKind.TankMass, TagKind.Inventory);
     }
 
     [Fact]
@@ -561,8 +575,8 @@ public class DiagnosisBuilderTests
 
         var d = Diagnose(op, cache);
 
-        Assert.Equal(TagKind.Inventory, d.Source.TagKind);
-        Assert.Equal("масса/запас в ёмкости", d.Source.TagKindLabel);
+        Assert.Equal(TagKind.TankMass, d.Source.TagKind);
+        Assert.Equal("масса резервуара", d.Source.TagKindLabel);
         Assert.Equal(-180, d.Source.SignedTagDelta);
         Assert.Equal(180, d.Source.ExpectedTagDelta);
         Assert.Equal(0, d.Source.MassMinusExpected);
@@ -572,7 +586,7 @@ public class DiagnosisBuilderTests
         var finding = d.Source.Findings.Single();
         Assert.Equal("tag.confirmed.source", finding.Code);
         Assert.Equal(FindingSeverity.Success, finding.Severity);
-        Assert.Contains("снижение запаса в ёмкости", finding.Detail);
+        Assert.Contains("снижение массы резервуара", finding.Detail);
 
         Assert.Equal(TagKind.Totalizer, d.Receiver.TagKind);
         Assert.Equal(SideTagState.Confirmed, d.Receiver.State);

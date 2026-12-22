@@ -28,13 +28,13 @@
         </StackPanel>
 
         <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
-          <Button x:Name="NavOverview" Classes="nav-tab" Click="NavOverview_Click" ToolTip.Tip="Сводка смены и очередь операций для разбора">
+          <Button x:Name="NavOverview" Classes="nav-tab" Click="NavOverview_Click" ToolTip.Tip="Сводка за выбранный период и очередь операций для разбора">
             <StackPanel Orientation="Horizontal" Spacing="7">
               <PathIcon Data="{StaticResource IconDashboard}" Width="15" Height="15" />
-              <TextBlock Text="Обзор смены" VerticalAlignment="Center" />
+              <TextBlock Text="Обзор периода" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <Button x:Name="NavOperations" Classes="nav-tab" Click="NavOperations_Click" ToolTip.Tip="Все операции смены: поиск, фильтры, отметки, экспорт">
+          <Button x:Name="NavOperations" Classes="nav-tab" Click="NavOperations_Click" ToolTip.Tip="Все операции выбранного периода: поиск, фильтры, отметки, экспорт">
             <StackPanel Orientation="Horizontal" Spacing="7">
               <PathIcon Data="{StaticResource IconList}" Width="15" Height="15" />
               <TextBlock Text="Операции" VerticalAlignment="Center" />

@@ -262,7 +262,7 @@
                 </StackPanel>
               </Button>
             </StackPanel>
-            <TextBlock Text="Сейчас ни одна операция не выбрана и отметок нет — откройте «Операции» или «Обзор смены» и выберите операцию."
+          <TextBlock Text="Сейчас ни одна операция не выбрана и отметок нет — откройте «Операции» или «Обзор периода» и выберите операцию."
                        Classes="caption" TextWrapping="Wrap" TextAlignment="Center" Margin="10,10,10,0" IsVisible="{Binding ShowEmptyNoActionsHint}" />
             <Border Height="1" Background="{StaticResource BorderBrush2}" Margin="0,18,0,13" />
             <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center">

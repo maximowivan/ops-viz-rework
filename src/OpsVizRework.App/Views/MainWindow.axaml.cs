@@ -95,7 +95,7 @@ public partial class MainWindow : Window
             }
             else
             {
-                _vm.SetStatus("Готово. Загрузите смену из базы, откройте файл или демо-набор.");
+                _vm.SetStatus("Готово. Загрузите операции из базы, откройте файл или демо-набор.");
             }
         };
         Closing += (_, _) => AppLog.Info("MainWindow closing");
@@ -270,4 +270,3 @@ public partial class MainWindow : Window
         }
     }
 }
-

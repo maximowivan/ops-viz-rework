@@ -144,8 +144,8 @@
     <!-- Шапка страницы -->
     <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12">
       <StackPanel Spacing="1">
-        <TextBlock Text="ОБЗОР СМЕНЫ" Classes="eyebrow" Foreground="{StaticResource AccentBrush}" LetterSpacing="0.9" />
-        <TextBlock Text="Сводка по смене" Classes="h1" FontSize="22" />
+        <TextBlock Text="ВЫБРАННЫЙ ПЕРИОД" Classes="eyebrow" Foreground="{StaticResource AccentBrush}" LetterSpacing="0.9" />
+        <TextBlock Text="Сводка за выбранный период" Classes="h1" FontSize="22" />
         <TextBlock x:Name="HeaderSubtitle" FontSize="12" Foreground="{StaticResource InkSoftBrush}" TextTrimming="CharacterEllipsis"
                    Text="Данные ещё не загружены — выберите источник ниже." Margin="0,3,0,0" />
       </StackPanel>
@@ -425,7 +425,7 @@
               </Border>
               <StackPanel Spacing="3" VerticalAlignment="Center">
                 <TextBlock Text="С ЧЕГО НАЧАТЬ" Classes="eyebrow" Foreground="{StaticResource AccentBrush}" LetterSpacing="1" />
-                <TextBlock Text="Загрузите смену — покажем, что требует разбора" Classes="h1" FontSize="21" TextWrapping="Wrap" />
+                <TextBlock Text="Загрузите операции за выбранный период — покажем, что требует разбора" Classes="h1" FontSize="21" TextWrapping="Wrap" />
               </StackPanel>
             </StackPanel>
 

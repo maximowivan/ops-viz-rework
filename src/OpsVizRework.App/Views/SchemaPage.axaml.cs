@@ -60,6 +60,7 @@ public partial class SchemaPage : UserControl
     private string? _selectedEdgeSrc;
     private string? _selectedEdgeDst;
     private bool _syncing;
+    private bool _suppressOverlayAfterFocus;
     private int _searchCount;
     private readonly Dictionary<string, OperationRow> _rowsByKey = new(StringComparer.Ordinal);
 
@@ -324,7 +325,13 @@ public partial class SchemaPage : UserControl
             }
         }
         CanvasView.SetSelection(node, edge);
-        if (node is not null) ShowNodeOverlay(node);
+        if (_suppressOverlayAfterFocus)
+        {
+            // Двойной клик — это переход по цепочке: не заслоняем схему карточкой,
+            // чтобы соседние объекты оставались доступны для следующего шага.
+            OverlayPanel.IsVisible = false;
+        }
+        else if (node is not null) ShowNodeOverlay(node);
         else if (edge is not null) ShowEdgeOverlay(edge);
         else
         {
@@ -422,7 +429,7 @@ public partial class SchemaPage : UserControl
             }
             var fallback = _vm.Operations.FirstOrDefault(r => string.Equals(r.Key, operation.Key, StringComparison.Ordinal));
             if (fallback is not null) _vm.SelectOperation(fallback);
-            else _vm.SetStatus("Операция не найдена в текущей выборке смены.");
+            else _vm.SetStatus("Операция не найдена в текущей выборке периода.");
         }
         catch (Exception ex)
         {
@@ -473,9 +480,13 @@ public partial class SchemaPage : UserControl
         {
             var all = AllObjectNames();
             HashSet<string> keep;
-            if (chain && _graph is not null)
+            if (chain)
             {
-                keep = new HashSet<string>(_graph.ChainNodes(node).Select(n => n.Name), StringComparer.OrdinalIgnoreCase);
+                // Цепочку считаем по полному графу (без скрытых), а не по текущему
+                // срезу после фокуса/скрытия — иначе «тупик» после первого перехода.
+                keep = GraphNavigation.ChainNames(
+                    _vm.Operations.Select(r => r.Operation), node.Name, _productFilter,
+                    _vm.Settings.GroupParallel, _vm.ThresholdPct);
             }
             else
             {
@@ -502,24 +513,28 @@ public partial class SchemaPage : UserControl
         try
         {
             var all = AllObjectNames();
-            HashSet<string> keepNames;
-            var keepCount = 1;
-            if (_graph is not null)
-            {
-                var neighborhood = _graph.Neighborhood(node);
-                keepNames = new HashSet<string>(neighborhood.Select(n => n.Name), StringComparer.OrdinalIgnoreCase);
-                keepCount = keepNames.Count;
-            }
-            else
-            {
-                keepNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { node.Name };
-            }
+            // Соседей ищем в ПОЛНОМ графе (без учёта текущих скрытий): так после
+            // двойного клика по соседу раскрываются его соседи, и по цепочке можно
+            // идти дальше сколько угодно, а не упираться в первый же «тупик».
+            var keepNames = GraphNavigation.NeighborhoodNames(
+                _vm.Operations.Select(r => r.Operation), node.Name, _productFilter,
+                _vm.Settings.GroupParallel, _vm.ThresholdPct);
+            var keepCount = keepNames.Count;
             _vm.SetHiddenObjects(all.Where(n => !keepNames.Contains(n)).ToList());
             _selectedNodeName = node.Name;
             _selectedEdgeSrc = null;
             _selectedEdgeDst = null;
-            ApplyVmState(newData: false);
-            _vm.SetStatus($"Показаны объект «{node.Name}» и его связи: объектов {keepCount}, скрыто {_vm.HiddenCount}.");
+            OverlayPanel.IsVisible = false;
+            _suppressOverlayAfterFocus = true;
+            try
+            {
+                ApplyVmState(newData: false);
+            }
+            finally
+            {
+                _suppressOverlayAfterFocus = false;
+            }
+            _vm.SetStatus($"Показаны объект «{node.Name}» и его соседи по потоку: объектов {keepCount}, скрыто {_vm.HiddenCount}. Дважды щёлкните по соседнему объекту, чтобы продолжить по цепочке; одинарный клик — карточка объекта.");
         }
         catch (Exception ex)
         {
@@ -820,7 +835,7 @@ public partial class SchemaPage : UserControl
         var attention = _graph?.AttentionOperationCount ?? 0;
         if (_graph is null || _graph.Nodes.Count == 0)
         {
-            SubtitleText.Text = "Объекты и потоки массы по операциям смены";
+        SubtitleText.Text = "Объекты учёта (резервуары, установки, линии) и потоки массы за выбранный период";
             AttentionPill.IsVisible = false;
             return;
         }
@@ -883,6 +898,7 @@ public partial class SchemaPage : UserControl
 
         var kinds = _graph.Nodes.Select(n => n.Kind).Distinct().OrderBy(k => (int)k).ToList();
         if (kinds.Count > 0) LegendPanel.Children.Add(LegendSeparator());
+        if (kinds.Count > 0) LegendPanel.Children.Add(LegendItem(null, "тип объекта (по названию):", MutedBrush));
         foreach (var kind in kinds)
         {
             var chip = new Border
@@ -991,7 +1007,7 @@ public partial class SchemaPage : UserControl
         if (noData)
         {
             EmptyTitle.Text = "Схема потоков появится после загрузки операций";
-            EmptyText.Text = "Загрузите смену из базы, откройте Excel/CSV или включите демо-набор — объекты и связи построятся автоматически.";
+        EmptyText.Text = "Загрузите операции за выбранный период из базы, откройте Excel/CSV или включите демо-набор — объекты и связи построятся автоматически.";
             EmptyLoadActions.IsVisible = true;
             EmptyFilterActions.IsVisible = false;
             return;
@@ -1077,13 +1093,15 @@ public partial class SchemaPage : UserControl
         OverlayIcon.Background = kindSoft;
         OverlayIconText.Text = node.Kind.Letter();
         OverlayIconText.Foreground = kindColor;
-        OverlayEyebrow.Text = "ОБЪЕКТ СХЕМЫ · " + node.Kind.Label().ToUpperInvariant();
+        // «Объект» — общее слово для любого узла (резервуар, установка, линия).
+        // В шапке карточки явно пишем тип объекта, чтобы не путать его с «объектом вообще».
+        OverlayEyebrow.Text = "ТИП ОБЪЕКТА: " + node.Kind.Label().ToUpperInvariant();
         OverlayTitle.Text = node.Name;
         var role = node.IsSource ? "источник потока"
             : node.IsSink ? "приёмник потока"
-            : node.In.Count > 0 && node.Out.Count > 0 ? "транзитный объект"
-            : "объект схемы";
-        OverlaySubtitle.Text = $"{node.Kind.Label()} · {role} · операций: {node.Operations.Count}";
+            : node.In.Count > 0 && node.Out.Count > 0 ? "транзитный узел"
+            : "узел схемы";
+        OverlaySubtitle.Text = $"{role} · операций: {node.Operations.Count}";
 
         BuildStats(
             ("приход", TonsShort(node.InMass), null),

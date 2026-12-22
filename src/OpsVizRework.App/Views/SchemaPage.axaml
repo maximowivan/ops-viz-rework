@@ -49,7 +49,7 @@
       <StackPanel Spacing="2">
         <TextBlock Text="Схема потоков" Classes="h1" />
         <TextBlock x:Name="SubtitleText" Classes="caption" TextWrapping="Wrap"
-                   Text="Объекты и потоки массы по операциям смены" />
+                   Text="Объекты учёта (резервуары, установки, линии) и потоки массы за выбранный период" />
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
         <Border x:Name="AttentionPill" Classes="badge warning" IsVisible="False" Padding="9,4">
@@ -134,7 +134,7 @@
               <TextBlock x:Name="EmptyTitle" Classes="h2" TextAlignment="Center" TextWrapping="Wrap"
                          Text="Схема потоков появится после загрузки операций" />
               <TextBlock x:Name="EmptyText" Classes="muted" TextAlignment="Center" TextWrapping="Wrap" FontSize="12.5" LineHeight="19"
-                         Text="Загрузите смену из базы, откройте Excel/CSV или включите демо-набор — объекты и связи построятся автоматически." />
+                         Text="Загрузите операции за выбранный период из базы, откройте Excel/CSV или включите демо-набор — объекты и связи построятся автоматически." />
               <StackPanel x:Name="EmptyLoadActions" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,6,0,0">
                 <Button Classes="primary" Click="EmptyDemo_Click">
                   <StackPanel Orientation="Horizontal" Spacing="7">
@@ -173,7 +173,7 @@
                              Foreground="{StaticResource AccentDarkBrush}" />
                 </Border>
                 <StackPanel Grid.Column="1" Margin="9,0,4,0" Spacing="1">
-                  <TextBlock x:Name="OverlayEyebrow" Classes="eyebrow" Text="ОБЪЕКТ СХЕМЫ" />
+            <TextBlock x:Name="OverlayEyebrow" Classes="eyebrow" Text="УЗЕЛ СХЕМЫ" />
                   <TextBlock x:Name="OverlayTitle" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}"
                              TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" LineHeight="18" />
                   <TextBlock x:Name="OverlaySubtitle" Classes="caption" TextWrapping="Wrap" />
@@ -222,7 +222,7 @@
             </Border>
             <Border Background="#E6FFFFFF" CornerRadius="6" Padding="7,3" HorizontalAlignment="Right">
               <TextBlock FontSize="10.5" Foreground="{StaticResource MutedBrush}"
-                         Text="колесо — масштаб · тяните фон — сдвиг · ПКМ по объекту — действия" />
+                         Text="клик — карточка объекта · двойной клик — идти по цепочке · колесо — масштаб · фон — сдвиг · ПКМ — действия" />
             </Border>
           </StackPanel>
         </Grid>

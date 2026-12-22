@@ -34,7 +34,7 @@ public sealed partial class MainViewModel : ObservableObject
     private bool _isBusy;
 
     [ObservableProperty]
-    private string _statusText = "Готово. Загрузите смену из базы, откройте файл или демо-набор.";
+    private string _statusText = "Готово. Загрузите операции из базы, откройте файл или демо-набор.";
 
     public MainViewModel()
     {

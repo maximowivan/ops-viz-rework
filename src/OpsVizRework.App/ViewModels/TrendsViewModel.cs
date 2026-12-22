@@ -968,7 +968,7 @@ public sealed class TrendsViewModel : ObservableObject
         var row = _main.SelectedRow ?? _main.LastSelectedRow;
         if (row is null)
         {
-            _main.SetStatus("Тренд: операция не выбрана — выберите операцию в «Обзоре смены» или «Операциях».");
+        _main.SetStatus("Тренд: операция не выбрана — выберите операцию в «Обзоре периода» или «Операциях».");
             return;
         }
         try
