@@ -76,6 +76,7 @@ public sealed class InspectorViewModel : ObservableObject
     private string? _piFailureKey;
     private string? _piFailureText;
     private string? _lastPiProvider;
+    private DataSnapshot? _lastPiSnapshot;
     private PiView _piView = PiView.Placeholder;
 
     public InspectorViewModel(MainViewModel vm)
@@ -232,6 +233,7 @@ public sealed class InspectorViewModel : ObservableObject
             }
 
             _lastPiProvider = result.Provider;
+            _lastPiSnapshot = _vm.Snapshot;
             _vm.PiCache.PutRange(result.Readings);
             RefreshFromVm();
             var total = result.Readings.Count;
@@ -412,7 +414,9 @@ public sealed class InspectorViewModel : ObservableObject
         try
         {
             IReadOnlyList<AuditEntry>? audit = _auditState == AuditState.Loaded ? _auditEntries : null;
-            var provider = _lastPiProvider ?? (_vm.IsDemo ? "Демо-PI (симуляция)" : null);
+            // Провайдер из прошлого чтения годится только для того же снимка данных:
+            // после загрузки файла/демо кэш PI очищается, и «Демо-PI» не должен попасть в отчёт по файлу.
+            var provider = (diag.HasPiReadings ? SessionPiProvider : null) ?? (_vm.IsDemo ? "Демо-PI (симуляция)" : null);
             return ReportBuilder.BuildMarkdown(diag, provider, audit);
         }
         catch (Exception ex)
@@ -622,6 +626,10 @@ public sealed class InspectorViewModel : ObservableObject
         return new SideCard(side, diag.Options, items, op);
     }
 
+    /// <summary>Имя провайдера, прочитавшего значения для текущего снимка данных (если читали).</summary>
+    private string? SessionPiProvider =>
+        _lastPiProvider is not null && ReferenceEquals(_lastPiSnapshot, _vm.Snapshot) ? _lastPiProvider : null;
+
     private static List<PiReadKey> BuildPiKeys(OperationDiagnosis diag)
     {
         var keys = new List<PiReadKey>();
@@ -729,7 +737,7 @@ public sealed class InspectorViewModel : ObservableObject
                 InspectorUi.Muted);
         }
 
-        var provider = _lastPiProvider ?? (diag.Operation.SourceTag?.StartsWith("DEMO:", StringComparison.OrdinalIgnoreCase) == true ? "Демо-PI" : "PI");
+        var provider = SessionPiProvider ?? (diag.Operation.SourceTag?.StartsWith("DEMO:", StringComparison.OrdinalIgnoreCase) == true ? "Демо-PI" : "PI");
         var allGood = errors == 0 && values == keys.Count;
         var head = allGood
             ? $"PI: прочитано {values} из {keys.Count} значений · {provider}"
@@ -829,7 +837,21 @@ public sealed class InspectorViewModel : ObservableObject
 
     public string SourceName => _currentRow?.SourceName ?? "";
     public string ReceiverName => _currentRow?.ReceiverName ?? "";
-    public string ProductLine => _currentRow is null ? "" : "Продукт: " + _currentRow.ProductText;
+    public string ProductLine
+    {
+        get
+        {
+            var op = _currentRow?.Operation;
+            if (op is null) return "";
+            var s = op.SourceProduct?.Trim();
+            var r = op.ReceiverProduct?.Trim();
+            if (string.IsNullOrEmpty(s) && string.IsNullOrEmpty(r)) return "Продукт: —";
+            if (string.IsNullOrEmpty(s)) return "Продукт: " + r;
+            if (string.IsNullOrEmpty(r) || string.Equals(s, r, StringComparison.OrdinalIgnoreCase)) return "Продукт: " + s;
+            return $"Продукт: {s} (источник) / {r} (приёмник)";
+        }
+    }
+
     public IBrush ProductBrush => Palette.ProductBrush(_currentRow?.ProductShort);
     public bool ProductDotVisible => _currentRow is not null && _currentRow.ProductShort != "—";
 
