@@ -1,0 +1,42 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Палитра OpsViz Rework: тёмная шапка, светлый рабочий стол, бирюзовый акцент. -->
+  <SolidColorBrush x:Key="HeaderBgBrush" Color="#0C1B29" />
+  <SolidColorBrush x:Key="HeaderBg2Brush" Color="#163247" />
+  <SolidColorBrush x:Key="HeaderTextBrush" Color="#F1F7FB" />
+  <SolidColorBrush x:Key="HeaderMutedBrush" Color="#9AB0C1" />
+  <SolidColorBrush x:Key="AppBgBrush" Color="#F1F4F7" />
+  <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="SurfaceAltBrush" Color="#F7F9FB" />
+  <SolidColorBrush x:Key="SurfaceMutedBrush" Color="#EEF2F6" />
+  <SolidColorBrush x:Key="BorderBrush2" Color="#E1E7ED" />
+  <SolidColorBrush x:Key="BorderSoftBrush" Color="#EDF1F5" />
+  <SolidColorBrush x:Key="BorderStrongBrush" Color="#CBD5DF" />
+  <SolidColorBrush x:Key="InkBrush" Color="#14212B" />
+  <SolidColorBrush x:Key="InkSoftBrush" Color="#35485A" />
+  <SolidColorBrush x:Key="MutedBrush" Color="#6B7A89" />
+  <SolidColorBrush x:Key="FaintBrush" Color="#9AA7B4" />
+  <SolidColorBrush x:Key="AccentBrush" Color="#0B8A8F" />
+  <SolidColorBrush x:Key="AccentDarkBrush" Color="#086F73" />
+  <SolidColorBrush x:Key="AccentSoftBrush" Color="#E2F4F4" />
+  <SolidColorBrush x:Key="AccentBorderBrush" Color="#B3E1E1" />
+  <SolidColorBrush x:Key="DangerBrush" Color="#C93636" />
+  <SolidColorBrush x:Key="DangerDarkBrush" Color="#A72525" />
+  <SolidColorBrush x:Key="DangerSoftBrush" Color="#FDECEB" />
+  <SolidColorBrush x:Key="DangerBorderBrush" Color="#F2BCB9" />
+  <SolidColorBrush x:Key="WarningBrush" Color="#B86E00" />
+  <SolidColorBrush x:Key="WarningSoftBrush" Color="#FFF4E0" />
+  <SolidColorBrush x:Key="WarningBorderBrush" Color="#F0D39B" />
+  <SolidColorBrush x:Key="SuccessBrush" Color="#157A54" />
+  <SolidColorBrush x:Key="SuccessSoftBrush" Color="#E5F6EE" />
+  <SolidColorBrush x:Key="SuccessBorderBrush" Color="#B7E1CD" />
+  <SolidColorBrush x:Key="InfoBrush" Color="#2E5FB2" />
+  <SolidColorBrush x:Key="InfoSoftBrush" Color="#EAF0FB" />
+  <SolidColorBrush x:Key="InfoBorderBrush" Color="#C7D7F3" />
+  <SolidColorBrush x:Key="GoldBrush" Color="#F2B441" />
+  <SolidColorBrush x:Key="GoldSoftBrush" Color="#FFF7E3" />
+
+  <!-- Тени карточек -->
+  <BoxShadows x:Key="CardShadow">0 1 2 0 #0D1B2A0D, 0 1 4 0 #0D1B2A08</BoxShadows>
+</ResourceDictionary>
+

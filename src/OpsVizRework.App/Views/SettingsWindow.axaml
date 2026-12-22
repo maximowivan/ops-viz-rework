@@ -1,0 +1,99 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="OpsVizRework.Views.SettingsWindow"
+        Title="Настройки — OpsViz Rework" Width="680" Height="760" MinWidth="600" MinHeight="560"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{StaticResource AppBgBrush}">
+  <Grid RowDefinitions="*,Auto">
+    <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="18,16,18,8" Spacing="12">
+        <StackPanel Spacing="3">
+          <TextBlock Text="Настройки" Classes="h1" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="Сохраняются в папке данных приложения (не в OpsViz2). Допуск и устаревание применяются сразу после сохранения." />
+        </StackPanel>
+
+        <Border Classes="card" Padding="16">
+          <StackPanel Spacing="10">
+            <TextBlock Text="Диагностика и допуски" Classes="h3" />
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+              <StackPanel Grid.Column="0" Spacing="4">
+                <TextBlock Text="Допуск расхождения масс, %" Classes="eyebrow" />
+                <TextBox x:Name="ThresholdBox" Width="140" HorizontalAlignment="Left" />
+                <TextBlock Classes="caption" TextWrapping="Wrap" Text="Разбаланс выше этого процента от большей массы попадает в очередь. По умолчанию 5%." />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock Text="Устаревание значения PI, мин" Classes="eyebrow" />
+                <TextBox x:Name="StaleBox" Width="140" HorizontalAlignment="Left" />
+                <TextBlock Classes="caption" TextWrapping="Wrap" Text="Если последняя архивная запись старше этого времени, значение помечается как устаревшее. По умолчанию 15 мин." />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card" Padding="16">
+          <StackPanel Spacing="10">
+            <TextBlock Text="PI System" Classes="h3" />
+            <Grid ColumnDefinitions="220,*" ColumnSpacing="12">
+              <StackPanel Grid.Column="0" Spacing="4">
+                <TextBlock Text="Сервер PI" Classes="eyebrow" />
+                <TextBox x:Name="PiServerBox" />
+              </StackPanel>
+              <TextBlock Grid.Column="1" Classes="caption" VerticalAlignment="Bottom" TextWrapping="Wrap" Margin="0,0,0,7"
+                         Text="Имя или адрес сервера PI, к которому подключается PI SDK COM (как Servers(...) в макросе Excel). В демо-наборе используется встроенный симулятор PI." />
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button x:Name="TestPiButton" Classes="toolbar" Content="Проверить PI" Click="TestPi_Click" />
+              <TextBlock x:Name="PiStatusText" Classes="caption" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="470" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card" Padding="16">
+          <StackPanel Spacing="10">
+            <TextBlock Text="Подключение к I-OMS" Classes="h3" />
+            <TextBlock Classes="caption" TextWrapping="Wrap"
+                       Text="Строка подключения SQL Server (Windows-авторизация). Файл sql.txt в папке данных, если существует, перекрывает это поле. Пароль, если он есть в строке, не выводится в диагностику и не журналируется." />
+            <TextBox x:Name="ConnectionBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11.5" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button x:Name="TestDbButton" Classes="toolbar" Content="Проверить подключение" Click="TestDb_Click" />
+              <TextBlock x:Name="DbStatusText" Classes="caption" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="440" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card" Padding="16">
+          <StackPanel Spacing="8">
+            <TextBlock Text="Схема потоков" Classes="h3" />
+            <CheckBox x:Name="GroupParallelCheck" Content="Группировать параллельные операции одной пары объектов в одну связь" />
+            <CheckBox x:Name="ShowLabelsCheck" Content="Показывать подписи масс и времени на связях" />
+            <CheckBox x:Name="ChainHighlightCheck" Content="Подсвечивать весь путь массы при выборе объекта" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card" Padding="16">
+          <StackPanel Spacing="10">
+            <TextBlock Text="Обслуживание" Classes="h3" />
+            <WrapPanel Orientation="Horizontal">
+              <Button x:Name="DiagnosticsButton" Classes="toolbar" Content="Диагностика…" Click="Diagnostics_Click" Margin="0,0,8,6" />
+              <Button x:Name="OpenDataButton" Classes="toolbar" Content="Открыть папку данных" Click="OpenData_Click" Margin="0,0,8,6" />
+              <Button x:Name="ResetDefaultsButton" Classes="toolbar" Content="Сбросить поля по умолчанию" Click="ResetDefaults_Click" Margin="0,0,8,6" />
+            </WrapPanel>
+            <TextBlock x:Name="DataDirText" Classes="caption" TextWrapping="Wrap" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="10.5" />
+            <TextBlock Classes="caption" TextWrapping="Wrap" Text="Диагностика проверяет запись в папку данных, SQL Server (SqlClient и OLE DB), доступность PI SDK/AF SDK и последний файл. Отчёт сохраняется в diagnose.txt." />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <Border Grid.Row="1" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,1,0,0" Padding="18,10">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock x:Name="ErrorText" Foreground="{StaticResource DangerBrush}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" IsVisible="False" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <Button Classes="ghost" Content="Отмена" Click="Cancel_Click" />
+          <Button Classes="primary" Content="Сохранить" Click="Save_Click" IsDefault="True" />
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>
+

@@ -1,0 +1,27 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="OpsVizRework.Views.ErrorDialog"
+        Title="Сообщение" Width="640" Height="460" MinWidth="500" MinHeight="320"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{StaticResource AppBgBrush}">
+  <Border Margin="16" Classes="card" Padding="20">
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <Border Width="32" Height="32" CornerRadius="8" Background="{StaticResource DangerSoftBrush}">
+          <PathIcon Data="{StaticResource IconAlert}" Width="17" Height="17" Foreground="{StaticResource DangerBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <TextBlock x:Name="TitleText" Classes="h2" VerticalAlignment="Center" TextWrapping="Wrap" />
+      </StackPanel>
+      <Border Grid.Row="1" Background="{StaticResource SurfaceAltBrush}" CornerRadius="8" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="10">
+        <TextBox x:Name="DetailsBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                 BorderThickness="0" Background="Transparent" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11.5"
+                 VerticalContentAlignment="Top" />
+      </Border>
+      <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+        <Button x:Name="CopyButton" Classes="secondary" Content="Копировать текст" Click="Copy_Click" />
+        <Button Classes="primary" Content="Закрыть" Click="Close_Click" IsDefault="True" />
+      </StackPanel>
+    </Grid>
+  </Border>
+</Window>
+

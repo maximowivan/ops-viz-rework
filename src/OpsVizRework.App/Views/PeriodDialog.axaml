@@ -1,0 +1,44 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="OpsVizRework.Views.PeriodDialog"
+        Title="Период" Width="460" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{StaticResource AppBgBrush}">
+  <Border Margin="16" Classes="card" Padding="20">
+    <StackPanel Spacing="12">
+      <StackPanel Spacing="3">
+        <TextBlock Text="Период операций" Classes="h2" />
+        <TextBlock Classes="caption" TextWrapping="Wrap"
+                   Text="Для загрузки из I-OMS используется этот период. Для файла или демо-набора период фильтрует уже загруженные операции. Операционные сутки — 12:00–12:00." />
+      </StackPanel>
+      <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="10">
+        <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
+          <TextBlock Text="Начало" Classes="eyebrow" />
+          <DatePicker x:Name="FromDate" HorizontalAlignment="Stretch" />
+        </StackPanel>
+        <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4">
+          <TextBlock Text="Время" Classes="eyebrow" />
+          <TextBox x:Name="FromTime" Width="82" Text="12:00" />
+        </StackPanel>
+        <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4">
+          <TextBlock Text="Конец" Classes="eyebrow" />
+          <DatePicker x:Name="ToDate" HorizontalAlignment="Stretch" />
+        </StackPanel>
+        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
+          <TextBlock Text="Время" Classes="eyebrow" />
+          <TextBox x:Name="ToTime" Width="82" Text="12:00" />
+        </StackPanel>
+      </Grid>
+      <StackPanel Orientation="Horizontal" Spacing="6">
+        <Button x:Name="PresetShift" Classes="chip" Content="Текущие сутки 12:00–12:00" Click="PresetShift_Click" />
+        <Button x:Name="PresetDay" Classes="chip" Content="Календарные сутки" Click="PresetDay_Click" />
+      </StackPanel>
+      <TextBlock x:Name="ErrorText" Foreground="{StaticResource DangerBrush}" FontSize="12" IsVisible="False" TextWrapping="Wrap" />
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,4,0,0">
+        <Button Classes="ghost" Content="Отмена" Click="Cancel_Click" />
+        <Button Classes="primary" Content="Применить" Click="Apply_Click" IsDefault="True" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</Window>
+

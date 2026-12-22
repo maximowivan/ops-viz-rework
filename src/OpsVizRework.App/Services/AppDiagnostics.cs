@@ -1,0 +1,124 @@
+using System.Reflection;
+using System.Text;
+using OpsVizRework.Core.Config;
+using OpsVizRework.Core.Import;
+using OpsVizRework.Core.Pi;
+
+namespace OpsVizRework.Services;
+
+/// <summary>Диагностика рабочей машины без запуска окна: ОС, папка данных, БД, PI, последний файл.</summary>
+public static class AppDiagnostics
+{
+    public static string BuildReport(string? piServerOverride = null)
+    {
+        var sb = new StringBuilder();
+        var settings = AppSettings.Load();
+        var server = string.IsNullOrWhiteSpace(piServerOverride) ? settings.PiServer : piServerOverride.Trim();
+        sb.AppendLine("OpsViz Rework — диагностика");
+        sb.AppendLine("Дата: " + DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss"));
+        sb.AppendLine("Версия: " + (Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "?"));
+        sb.AppendLine("ОС: " + Environment.OSVersion);
+        sb.AppendLine("Процесс: " + (Environment.Is64BitProcess ? "64-бит" : "32-бит") + ", .NET " + Environment.Version);
+        sb.AppendLine("Exe: " + Environment.ProcessPath);
+        sb.AppendLine("Папка данных: " + AppPaths.DataDirectory);
+        sb.AppendLine("Файл настроек: " + AppSettings.SettingsPath);
+        try
+        {
+            var probe = Path.Combine(AppPaths.DataDirectory, ".write-test-" + Guid.NewGuid().ToString("N"));
+            File.WriteAllText(probe, "ok");
+            File.Delete(probe);
+            sb.AppendLine("Запись в папку данных: OK");
+        }
+        catch (Exception ex)
+        {
+            sb.AppendLine("Запись в папку данных: ОШИБКА — " + ex.Message);
+        }
+        sb.AppendLine();
+        sb.AppendLine("I-OMS / SQL:");
+        try
+        {
+            var cs = settings.ResolveConnectionString();
+            sb.AppendLine("  Строка подключения: " + DescribeConnection(cs));
+            sb.AppendLine("  sql.txt: " + (File.Exists(Path.Combine(AppPaths.DataDirectory, "sql.txt")) ? "есть (перекрывает настройки)" : "нет"));
+            try
+            {
+                SqlTransferLoader.TestConnection(cs);
+                sb.AppendLine("  SqlClient: OK");
+                try { sb.AppendLine("  Версия сервера: " + SqlTransferLoader.QueryServerVersion(cs).Replace(Environment.NewLine, " ").Trim()); }
+                catch { /* не критично */ }
+            }
+            catch (Exception ex)
+            {
+                sb.AppendLine("  SqlClient: ОШИБКА — " + Flatten(ex));
+            }
+            try
+            {
+                SqlTransferLoader.TestOleDbConnection(cs);
+                sb.AppendLine("  OLE DB (SQLOLEDB): OK");
+            }
+            catch (Exception ex)
+            {
+                sb.AppendLine("  OLE DB (SQLOLEDB): ОШИБКА — " + Flatten(ex));
+            }
+        }
+        catch (Exception ex)
+        {
+            sb.AppendLine("  ОШИБКА: " + Flatten(ex));
+        }
+        sb.AppendLine();
+        sb.AppendLine("PI System (сервер " + server + "):");
+        try
+        {
+            sb.Append(PiAccess.Probe(server));
+        }
+        catch (Exception ex)
+        {
+            sb.AppendLine("  ОШИБКА: " + Flatten(ex));
+        }
+        sb.AppendLine();
+        sb.AppendLine("Последний файл: " + (string.IsNullOrWhiteSpace(settings.LastFilePath) ? "—" : settings.LastFilePath));
+        if (!string.IsNullOrWhiteSpace(settings.LastFilePath))
+            sb.AppendLine("  Существует: " + (File.Exists(settings.LastFilePath) ? "да" : "нет"));
+        sb.AppendLine("Последние строки app.log:");
+        try
+        {
+            var log = AppLog.LogPath;
+            if (File.Exists(log))
+            {
+                var lines = File.ReadLines(log).TakeLast(20).ToList();
+                foreach (var line in lines) sb.AppendLine("  " + line);
+            }
+            else sb.AppendLine("  (журнала пока нет)");
+        }
+        catch (Exception ex)
+        {
+            sb.AppendLine("  ОШИБКА чтения журнала: " + ex.Message);
+        }
+        return sb.ToString();
+    }
+
+    public static string SaveReport(string? path = null, string? piServer = null)
+    {
+        var target = string.IsNullOrWhiteSpace(path) ? Path.Combine(AppPaths.DataDirectory, "diagnose.txt") : path;
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(target))!);
+        File.WriteAllText(target, BuildReport(piServer), new UTF8Encoding(false));
+        return target;
+    }
+
+    private static string DescribeConnection(string cs)
+    {
+        var parts = cs.Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Where(p => !p.TrimStart().StartsWith("Password=", StringComparison.OrdinalIgnoreCase))
+            .Select(p => p.Trim());
+        return string.Join("; ", parts);
+    }
+
+    private static string Flatten(Exception ex)
+    {
+        var parts = new List<string>();
+        for (var e = ex; e is not null; e = e.InnerException)
+            parts.Add(e.GetType().Name + ": " + e.Message.Replace(Environment.NewLine, " ").Trim());
+        return string.Join(" -> ", parts);
+    }
+}
+

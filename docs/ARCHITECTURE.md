@@ -1,0 +1,184 @@
+# OpsViz Rework — архитектура
+
+## 1. Общая схема
+
+```text
+OpsVizRework.App (Avalonia 11.3 / .NET 8)
+  MainWindow ── MainViewModel ── страницы: Overview / Operations / Schema / Trends
+       │                │                InspectorView
+       │                ├── AppSettings / AppPaths (%AppData%\OpsVizRework)
+       │                ├── PiReadingService (реальный PI или Demo-Pi)
+       │                └── PiReadCache
+       ▼
+OpsVizRework.Core
+  Models (Operation, OperationalDay, DataSnapshot)
+  Import (SQL/OLE DB/Excel/CSV/Audit)
+  Analysis (IssueAnalyzer → TagSemantics → DiagnosisBuilder → TagGraph / DataLinkCollector / ReportBuilder)
+  Pi (PiContracts, PiAccess/AF SDK/PI SDK COM, PiTrend, PiReadingService)
+  Demo (DemoDataset + DemoPiArchive/DemoPiProvider)
+  Export (Csv, OperationsCsv, DataLinkCsv)
+  Graph (FlowGraph — раскладка и модель схемы, без UI)
+```
+
+Зависимости направлены только вниз: App → Core; Core не знает об Avalonia. Тесты работают
+только с Core. ViewModel/страницы не содержат доменных правил — они вызывают Core и
+отображают результаты.
+
+## 2. Модель операции
+
+`Operation` — неизменяемая запись:
+
+- `SourceName`, `ReceiverName`, `Start`, `End`, продукты, теги, `Uid`, `ShiftMasses`, `RowNumber`;
+- `SourceMeasuredMass`, `ReceiverMeasuredMass` — приборные массы (отрицательная = нет данных, `0` — валидный ноль);
+- `ManualSourceMass`, `ManualReceiverMass` — только реально применённый ручной ввод (`> 0`);
+- `SourceMass`, `ReceiverMass` — вычисляемые эффективные массы (ручной ввод замещает приборную);
+- `Delta`, `DeltaPct` (по модулю, % от максимума модулей), `DeltaPctSigned`, `GraphMass`, `Key`.
+
+Разделение приборной и ручной массы — принципиальное отличие от старой модели: разбор
+может показать «вручную 75 т (приборная 70 т)», а не только итоговое число.
+
+## 3. Конвейер диагностики
+
+1. **`IssueAnalyzer.Analyze(op, thresholdPct)`** — классификация без PI:
+   `IssueFlags` (`MissingMass`, `ZeroMass`, `Imbalance`, `ManualInput`, `OpenOperation`),
+   `Finding`-и, `IssueLabel` для UI, `LegacyIssue`, `Severity`, `Priority`.
+   `RequiresAttention = MissingMass | ZeroMass | Imbalance`. Разбаланс считается только
+   при обеих положительных массах и `DeltaPct > thresholdPct`.
+2. **`TagSemantics.Infer(tag)` / `Evaluate(start, end, kind, side)`** — эвристика по имени:
+   - `Totalizer`: `Q_`, `SUM`, `TOT`, `РАСХОД`, `СУМ`, `СЧЕТ`, … — ожидается рост;
+     `end < start` → `ResetSuspected`, ожидаемая Δ недействительна;
+   - `Inventory`: `M_R`, `:M_`, `M_…`, `MASS`, `LEVEL`, `LVL`, `УРОВ`, `ЗАПАС`, `ОСТАТ` —
+     у источника ожидается снижение (`start − end`), у приёмника рост (`end − start`);
+   - `Unknown`: направление не проверяется, сравнивается `|end − start|`.
+   Тип показывается в UI как предположение.
+3. **Чтение PI** (`PiReadingService`): ключи `(tag, moment)`, значения и `ArchiveTime`;
+   результат кладётся в `PiReadCache`. `DiagnosisBuilder` сам не делает сетевых вызовов.
+4. **`TagGraph.BuildContext(op, all)`** — связи тегов через операции смены:
+   `Suggestions` (теги того же объекта в других операциях для стороны без тега),
+   `RelatedTags` (глубина ≤ 2), `RelatedOperations`.
+5. **`DiagnosisBuilder.Build(op, assessment, cache, context, processedAt, options)`**:
+   - `SideDiagnosis` для источника и приёмника: состояние, чтения, `SignedTagDelta`,
+     `ExpectedTagDelta`, `MassMinusExpected`, `DifferencePct`, `ConfirmedByTag`, `IsStale`,
+     `StatusLabel/StatusDetail`, локальные `Finding`-и;
+   - сопоставление массы с ожидаемым изменением тега в допуске
+     `max(0.05 т, thresholdPct% × max(|масса|, |Δ|))`;
+   - правила для нулей/нет массы, разбаланса (обе стороны подтверждены / одна не подтверждена /
+     теги не проверены), ручного ввода, незакрытой операции, сброса, устаревания,
+     отсутствия тега/данных/ошибки PI;
+   - `Verdict` и `NextStep`; `Severity` — максимум важности базовых и PI-выводов.
+6. **`ReportBuilder`** — Markdown одного разбора и сводки смены. `DataLinkCollector` —
+   рекурсивный сбор тегов/моментов для DataLink (аналог VBA `findrecursive`).
+
+### Состояния стороны (`SideTagState`)
+
+| Состояние | Смысл |
+|---|---|
+| `NoTag` | Тег не указан; возможны подсказки `TagContext.Suggestions` |
+| `NotRead` | Тег есть, PI ещё не читали |
+| `ReadError` | PI вернул ошибку по тегу |
+| `NoData` | PI не вернул значение на одной из границ |
+| `MassMissing` | Масса стороны отсутствует — подтверждать нечего |
+| `ResetSuspected` | Сумматор снизился → сброс/обнуление, арифметическая Δ недействительна |
+| `DirectionAnomaly` | Тег запаса изменился в противоположную ожидаемую сторону |
+| `TagUnchanged` | Тег не менялся (|Δ| ≤ 0.05 т); `ConfirmedByTag` = масса тоже ≈ 0 |
+| `Confirmed` | Масса ≈ ожидаемому изменению тега в допуске |
+| `Inconsistent` | Масса не совпадает с изменением тега (в т.ч. масса 0 при расходе по тегу) |
+
+## 4. PI-слой
+
+- `PiContracts`: `PiReading` (Value, RequestedAt, ArchiveTime, Error), `IPiPointReader.ReadAt`,
+  `IPiReaderProvider`, `PiPoint`, `PiSeries`, `PiBoundaryResult`, `PiTrendResult`, `PiReadCache`.
+  `ReadAt` не бросает ошибки по тегу — возвращает `PiReading` с `Error`.
+- `PiAccess.TryCreate(server, out log)`: AF SDK (reflection, мягкий откат) → PI SDK COM.
+  `RealPiProvider` — фабрика для UI. `Probe`, `TestRead` — диагностика/`--pitest`.
+- `PiSdkComPiReader`: `Servers(name)` → `PIPoints[tag]` → `Data`; `ArcValue` через vtable
+  `_PIData` (IID `1CB86961-CE23-11D2-BF1D-0060B0290178`, слот 12) с `rtAtOrBefore = 1`,
+  `asynchStatus = null`; при неудаче — 12 попыток IDispatch (тип времени × третий аргумент).
+  `Value` читается через `InvokeMember("Value")`; `ArchiveTime` — `TimeStamp`, затем `Timestamp`;
+  если свойства нет — `null` (не подменяется запрошенным временем). Это единственное
+  расширение проверенной COM-обвязки; значение и время доступны в `--pitest`.
+- `AfSdkPiReader`: загрузка `OSIsoft.AFSDK.dll` из GAC/PIPC, `RecordedValue(moment, AtOrBefore)`,
+  значение и `Timestamp`; на рабочей машине ожидаемо недоступен в .NET 8 → откат на COM.
+- `PiTrend.Read`: равномерная сетка `pointsPerTag` (по умолчанию 120, включая концы),
+  `RequestedAt` и фактический `Timestamp`; ошибка тега останавливает только его.
+- `PiReadingService`: фабрика и чтения в `Task.Run` (COM создаётся и используется в одном
+  фоновом потоке), отмена, прогресс, освобождение ридера, дедупликация ключей/тегов, лимит 24 тега.
+
+> Время архива и запрошенные моменты считаются в локальном времени, как в PI SDK/старом коде.
+> Если на работе `--pitest` покажет сдвиг времени архива на часовой пояс — нормализацию
+> нужно добавить в `PiDiagnostics.ToArchiveTime`/ридеры.
+
+## 5. Данные
+
+- **SQL**: `TransferQuery.Sql` — проверенный SELECT; `SqlTransferLoader.Load` → SqlClient,
+  при ошибке `OleDbTransferLoader` (SQLOLEDB); `NormalizeConnectionString` убирает Provider
+  и добавляет `Encrypt=False;TrustServerCertificate=True`. `AuditLoader` — `oms.Audit` c
+  `TRY_CONVERT(uniqueidentifier, …)` и chunking 300, оба провайдера.
+- **Excel**: `ExcelOperationsReader` — поиск заголовков в первых 60 строках, нормализация
+  заголовков (регистр, ё/е, пунктуация), xlsx/xlsm/xls через ExcelDataReader; ручные массы,
+  отрицательные → null, ноль сохраняется; номера строк 1..N.
+- **CSV**: `OperationsCsv` — 14 колонок старого формата, `;`, UTF-8 BOM, ru-десятичная запятая;
+  `Csv` — общий writer. При ручном вводе в CSV эффективная масса пишется в «Источник/Приемник»,
+  ручной ввод — в свои колонки; при чтении ручной ввод замещает массу, приборная для этой
+  стороны неизвестна (ограничение старого формата).
+- **Демо**: `DemoDataset.CreateAt(shiftStart)` — 12 операций предыдущих/заданных
+  операционных суток; `DemoPiArchive` — детерминированные функции значений от времени:
+  линейные участки, сброс сумматора в `ResetAt`, устаревшее значение с `ArchiveTime` на 1 ч
+  раньше запроса; `DemoPiProvider`/`DemoPiReader` реализуют те же интерфейсы, что и реальный PI;
+  `AuditEntries` — синтетический аудит. `BuildBoundaryCache` — готовый кэш для selftest/тестов.
+- **DataSnapshot**: операции + происхождение (`Demo/Database/File/Empty`), заголовок, путь,
+  период, `LoadedAt` (используется как «время разбора» для незакрытых операций).
+
+## 6. UI
+
+- `MainViewModel` — единое состояние: `Operations` (отфильтрованные по периоду `OperationRow`),
+  `SelectedRow`, `Mark`, `Period`, `Settings`, `Pi`, `PiCache`, страницы/события/навигация.
+  Тяжёлые операции — `Task.Run`; коллекции обновляются в UI-потоке. `OperationRow` кэширует
+  отформатированные поля и обновляется при смене допуска/настроек.
+- `MainWindow` — тёмная шапка (бренд, вкладки, бейдж источника/ДЕМО, настройки/справка),
+  панель периода и данных, контент страницы + инспектор 444 px, статус-бар. Страницы
+  создаются один раз с `MainViewModel`; переключение — `PageChanged`.
+- `OverviewPage` — KPI + очередь; `OperationsPage` — таблица/отметки/экспорт;
+  `InspectorView` — карточка разбора; `TrendsPage` + `TrendChart` — график;
+  `SchemaPage` + `GraphView` + `Core/Graph` — схема.
+- Диалоги: `PeriodDialog`, `SettingsWindow`, `HelpWindow`, `ErrorDialog`, `AuditWindow`.
+- Стили: `Styles/Theme.axaml` (палитра), `Styles/Controls.axaml` (классы), `Styles/Icons.axaml`
+  (векторные иконки), `Palette` (продукты, отметки, серии, важность), конвертеры.
+
+### Тренд
+
+`TrendChart` — собственный контроль (`Control.Render`): расчёт nice-тиков, автомасштаб по
+видимым сериям для каждой оси/панели, отрисовка сетки, серий, окна операции, маркеров
+сброса, перекрестия и readout. Взаимодействие: wheel zoom к курсору, left-drag выделение →
+зум, right-drag пан, double click сброс. Страница хранит серии/видимость/оси, читает PI
+через `vm.Pi.ReadTrendAsync`, показывает readout, таблицу значений, ошибки и CSV.
+
+## 7. Потоки и устойчивость
+
+- Загрузка файла/БД/демо и чтение PI — асинхронно; `IsBusy` блокирует кнопки, статус-бар и
+  прогресс информируют; отмена чтения тренда через `CancellationTokenSource`.
+- Ошибки загрузки → `ErrorDialog` с копируемым текстом + `app.log`/`crash.log`; прежние данные
+  остаются на экране. Ошибки одного тега PI не роняют остальные.
+- `AppDomain.UnhandledException`, `TaskScheduler.UnobservedTaskException`,
+  `Dispatcher.UIThread.UnhandledException` логируются; окно не должно закрываться от сбоя
+  обработчика. Обработчики страниц оборачивают рискованные действия в try/catch.
+- Настройки пишутся атомарно (tmp → move); битый JSON → значения по умолчанию.
+- `--data-dir` изолирует настройки/логи/тесты от рабочего `%AppData%`.
+
+## 8. Тестируемость
+
+- Ядро не зависит от UI; демо-набор — детерминированный «стенд» для диагностики и тренда.
+- `IPiPointReader`/`IPiReaderProvider` подменяются fake-реализациями (PiTests), `DemoPiProvider`
+  используется для интеграционных сценариев.
+- `--selftest --demo` прогоняет весь конвейер (демо → PI → диагностика → Markdown) без окна.
+- UI проверяется вручную через CUA (скриншоты, клики, значения в AccessibilityTree) —
+  см. `docs/QA_REPORT.md`.
+
+## 9. Осознанные ограничения
+
+- Парки/PDI не переносились.
+- Тип тега — эвристика по имени; неизвестные теги не штрафуются за направление.
+- При сбросе сумматора арифметическая Δ не используется; автоматической «склейки» расхода
+  до/после сброса нет — разбор отправляет в тренд и просит проверить участки.
+- DataLink CSV сохраняет совместимость со старым форматом и нормализацией 08:01/07:59:59.
+- Живой SQL/PI требует проверки на рабочей машине; см. README и QA.

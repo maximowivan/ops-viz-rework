@@ -1,0 +1,141 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="OpsVizRework.Views.MainWindow"
+        Title="OpsViz Rework — разбор операций"
+        Width="1600" Height="980"
+        MinWidth="1240" MinHeight="760"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource AppBgBrush}">
+  <Grid RowDefinitions="58,Auto,*,28">
+    <!-- Шапка -->
+    <Border Grid.Row="0" Background="{StaticResource HeaderBgBrush}">
+      <Grid ColumnDefinitions="Auto,*,Auto" Margin="18,0">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="11" VerticalAlignment="Center">
+          <Border Width="34" Height="34" CornerRadius="9" Background="{StaticResource AccentBrush}">
+            <PathIcon Data="{StaticResource IconFlow}" Width="19" Height="19" Foreground="White"
+                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <StackPanel VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <TextBlock Text="OpsViz" FontSize="18" FontWeight="Bold" Foreground="{StaticResource HeaderTextBrush}" VerticalAlignment="Center" />
+              <Border Background="#1B4055" CornerRadius="4" Padding="5,2" VerticalAlignment="Center">
+                <TextBlock Text="REWORK" FontSize="9" FontWeight="Bold" LetterSpacing="1.1" Foreground="#7FE3DF" />
+              </Border>
+            </StackPanel>
+            <TextBlock Text="разбор операций и трендов" FontSize="10" Foreground="{StaticResource HeaderMutedBrush}" Margin="0,-2,0,0" />
+          </StackPanel>
+        </StackPanel>
+
+        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
+          <Button x:Name="NavOverview" Classes="nav-tab" Click="NavOverview_Click" ToolTip.Tip="Сводка смены и очередь операций для разбора">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <PathIcon Data="{StaticResource IconDashboard}" Width="15" Height="15" />
+              <TextBlock Text="Обзор смены" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="NavOperations" Classes="nav-tab" Click="NavOperations_Click" ToolTip.Tip="Все операции смены: поиск, фильтры, отметки, экспорт">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <PathIcon Data="{StaticResource IconList}" Width="15" Height="15" />
+              <TextBlock Text="Операции" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="NavSchema" Classes="nav-tab" Click="NavSchema_Click" ToolTip.Tip="Схема потоков массы по объектам">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <PathIcon Data="{StaticResource IconFlow}" Width="15" Height="15" />
+              <TextBlock Text="Схема" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="NavTrends" Classes="nav-tab" Click="NavTrends_Click" ToolTip.Tip="Тренды тегов: совмещённый график или панели, две оси, зум, таблица значений">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <PathIcon Data="{StaticResource IconChart}" Width="15" Height="15" />
+              <TextBlock Text="Тренды" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+
+        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
+          <Border x:Name="DemoBadge" IsVisible="False" Background="#4B3510" CornerRadius="11" Padding="9,4" VerticalAlignment="Center"
+                  ToolTip.Tip="Демо-набор: операции и значения PI синтетические, не данные предприятия">
+            <TextBlock Text="ДЕМО-ДАННЫЕ" FontSize="10" FontWeight="Bold" LetterSpacing="0.7" Foreground="#FFD37A" />
+          </Border>
+          <Border Background="#153147" CornerRadius="14" Padding="10,5" VerticalAlignment="Center" MaxWidth="260">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Ellipse x:Name="SourceDot" Width="7" Height="7" Fill="#4ED6B8" VerticalAlignment="Center" />
+              <TextBlock x:Name="SourceLabel" Text="Нет данных" Foreground="#E6F0F6" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </Border>
+          <Button x:Name="HeaderSettings" Classes="header-icon" Click="Settings_Click" ToolTip.Tip="Настройки: допуск, PI, подключение к базе, диагностика">
+            <PathIcon Data="{StaticResource IconSettings}" Width="16" Height="16" />
+          </Button>
+          <Button x:Name="HeaderHelp" Classes="header-icon" Click="Help_Click" ToolTip.Tip="Справка и горячие клавиши (F1)">
+            <PathIcon Data="{StaticResource IconHelp}" Width="17" Height="17" />
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Панель данных и периода -->
+    <Border Grid.Row="1" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,0,0,1" Padding="18,8">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button x:Name="PrevDay" Classes="toolbar" Padding="5,4" Click="PrevDay_Click" ToolTip.Tip="Предыдущие сутки (сдвиг периода на −1 день)">
+            <PathIcon Data="{StaticResource IconChevronLeft}" Width="15" Height="15" />
+          </Button>
+          <Button x:Name="PeriodButton" Classes="toolbar" Padding="10,5" Click="Period_Click" ToolTip.Tip="Период загрузки и фильтра. Нажмите, чтобы задать даты и время вручную">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <PathIcon Data="{StaticResource IconCalendar}" Width="15" Height="15" />
+              <TextBlock x:Name="PeriodLabel" Text="—" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="NextDay" Classes="toolbar" Padding="5,4" Click="NextDay_Click" ToolTip.Tip="Следующие сутки (сдвиг периода на +1 день)">
+            <PathIcon Data="{StaticResource IconChevronRight}" Width="15" Height="15" />
+          </Button>
+          <Button x:Name="TodayButton" Classes="toolbar" Content="Сутки" Click="Today_Click" ToolTip.Tip="Текущие операционные сутки 12:00–12:00" />
+          <Border Width="1" Height="22" Background="{StaticResource BorderBrush2}" Margin="6,0" />
+          <Button x:Name="RefreshDbButton" Classes="primary" Click="RefreshDb_Click" ToolTip.Tip="Загрузить операции из I-OMS за выбранный период (SELECT, только чтение). F5">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <PathIcon Data="{StaticResource IconRefresh}" Width="14" Height="14" />
+              <TextBlock Text="Из базы" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="OpenFileButton" Classes="toolbar" Click="OpenFile_Click" ToolTip.Tip="Открыть Excel-выгрузку (лист «Операции») или CSV. Ctrl+O">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <PathIcon Data="{StaticResource IconFolder}" Width="15" Height="15" />
+              <TextBlock Text="Открыть файл" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="DemoButton" Classes="toolbar" Click="Demo_Click" ToolTip.Tip="Загрузить встроенный демо-набор: 12 операций с типовыми заявками и смоделированным PI">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <PathIcon Data="{StaticResource IconPlay}" Width="14" Height="14" />
+              <TextBlock Text="Демо-набор" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <TextBlock x:Name="SourceSubtitle" Classes="caption" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="420" />
+          <ProgressBar x:Name="BusyBar" IsIndeterminate="True" Width="64" Height="4" IsVisible="False" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Рабочая область: страница + инспектор -->
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="18,14,18,10">
+      <ContentControl Grid.Column="0" x:Name="PageHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+      <Border Grid.Column="1" x:Name="InspectorHost" Width="444" Margin="14,0,0,0" IsVisible="False" Background="Transparent">
+        <ContentControl x:Name="InspectorContent" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+      </Border>
+    </Grid>
+
+    <!-- Статус-бар -->
+    <Border Grid.Row="3" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,1,0,0" Padding="18,0">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <Ellipse x:Name="StatusDot" Width="6" Height="6" Fill="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,7,0" />
+        <TextBlock Grid.Column="1" x:Name="StatusLabel" Classes="caption" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Column="2" Classes="caption" VerticalAlignment="Center" Foreground="{StaticResource FaintBrush}"
+                   Text="F5 — из базы   ·   Ctrl+O — файл   ·   Ctrl+F — поиск   ·   F1 — справка" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>
+

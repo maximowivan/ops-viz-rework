@@ -1,0 +1,55 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="OpsVizRework.Views.HelpWindow"
+        Title="Справка — OpsViz Rework" Width="780" Height="760" MinWidth="620" MinHeight="500"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{StaticResource AppBgBrush}">
+  <Border Margin="16" Classes="card" Padding="22">
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
+      <StackPanel Spacing="3">
+        <TextBlock Text="Как разобрать заявку" Classes="h1" />
+        <TextBlock Classes="caption" Text="OpsViz Rework — рабочее место для разбора операций перекачки I-OMS и PI System" />
+      </StackPanel>
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="14" Margin="0,4,10,4">
+          <StackPanel Spacing="5">
+            <TextBlock Text="1. Загрузите смену" Classes="h3" />
+            <TextBlock TextWrapping="Wrap" Classes="muted" Text="«Из базы» (F5) — операции I-OMS за выбранный период, только SELECT. «Открыть файл» (Ctrl+O) — Excel-выгрузка с листом «Операции» или CSV. «Демо-набор» — 12 синтетических операций с типовыми заявками и смоделированным PI; он всегда помечен в шапке." />
+            <TextBlock TextWrapping="Wrap" Classes="muted" Text="Период по умолчанию — операционные сутки 12:00–12:00. Кнопки ‹ › сдвигают период на сутки, «Сутки» возвращают текущие, клик по дате открывает ручной ввод дат и времени." />
+          </StackPanel>
+          <StackPanel Spacing="5">
+            <TextBlock Text="2. Найдите операции, требующие внимания" Classes="h3" />
+            <TextBlock TextWrapping="Wrap" Classes="muted" Text="На «Обзоре смены» сверху — счётчики: операции, требуют разбора, нули/нет массы, разбаланс, ручной ввод. Ниже — очередь, отсортированная по важности. Фильтры-чипы сужают очередь. Клик по операции выбирает её и открывает разбор справа." />
+            <TextBlock TextWrapping="Wrap" Classes="muted" Text="«Требуют разбора» = нет массы, нулевая масса или расхождение масс выше допуска (по умолчанию 5%). Ручной ввод и незакрытые операции — отдельные заметки." />
+          </StackPanel>
+          <StackPanel Spacing="5">
+            <TextBlock Text="3. Прочитайте разбор операции" Classes="h3" />
+            <TextBlock TextWrapping="Wrap" Classes="muted" Text="Вердикт вверху карточки объясняет, что произошло: нулевая масса приёмника при неизменном теге, расход по тегу не учтён в массе, расхождение подтверждено обоими приборами или нет, сброс сумматора, устаревшее значение. Ниже — выводы и рекомендуемые действия." />
+            <TextBlock TextWrapping="Wrap" Classes="muted" Text="Кнопка «Читать PI» запрашивает значения на начало и конец операции. Для незакрытой операции конец — время разбора. В карточке тега видны значения, фактическое время архивной записи, Δ тега с учётом его типа (сумматор растёт, запас в резервуаре у источника снижается), «Масса − Δ» и статус." />
+            <TextBlock TextWrapping="Wrap" Classes="muted" Text="Тип тега определяется по имени (Q_/SUM/… — сумматор, M_/MASS/LEVEL/… — запас) и показывается как предположение. Для неопределённых тегов направление не проверяется." />
+          </StackPanel>
+          <StackPanel Spacing="5">
+            <TextBlock Text="4. Посмотрите тренд" Classes="h3" />
+            <TextBlock TextWrapping="Wrap" Classes="muted" Text="Кнопка «Тренд» в разборе открывает график по тегам операции в окне «начало −1 ч … конец +1 ч». Слева — теги: можно скрывать/показывать, оставить только один, назначить левую или правую ось, добавить связанные теги. «Читать из PI» загружает выбранные теги." />
+            <TextBlock TextWrapping="Wrap" Classes="muted" Text="Режим «Совмещённый» — общий график с двумя осями. «По панелям» — у каждого тега своя шкала, удобно для многих линий. Наведение показывает время и значения всех видимых тегов; колесо — масштаб, выделение мышью — зум, правая кнопка — сдвиг, двойной клик — сброс. Сбросы сумматоров отмечены треугольниками. Таблица значений и CSV — ниже." />
+          </StackPanel>
+          <StackPanel Spacing="5">
+            <TextBlock Text="5. Передайте результат" Classes="h3" />
+            <TextBlock TextWrapping="Wrap" Classes="muted" Text="В разборе: «Скопировать разбор» (Markdown для заявки), «Отчёт .md» — файл, «CSV» — операции смены. В «Операциях»: цветные отметки, «Тренд по отмеченным», «DataLink CSV» (теги и моменты для PI DataLink), «Аудит отмеченных» (кто/когда менял операции в I-OMS)." />
+          </StackPanel>
+          <StackPanel Spacing="5">
+            <TextBlock Text="Горячие клавиши" Classes="h3" />
+            <TextBlock Classes="muted" Text="F5 — загрузить из базы · Ctrl+O — открыть файл · Ctrl+F — поиск на текущей странице · F1 — справка · Esc — закрыть окно/диалог." />
+          </StackPanel>
+          <StackPanel Spacing="5">
+            <TextBlock Text="Если PI или база не работают" Classes="h3" />
+            <TextBlock TextWrapping="Wrap" Classes="muted" Text="Настройки → «Проверить PI» / «Проверить подключение» / «Диагностика». Для проверки одного тега из командной строки: OpsVizRework.exe --pitest &lt;тег&gt; [отчёт] [сервер]. Без PI приложение продолжает работать: таблицы, классификация и схема доступны, карточка честно показывает «PI не прочитан»." />
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+      <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button Classes="primary" Content="Понятно" Click="Close_Click" IsDefault="True" />
+      </StackPanel>
+    </Grid>
+  </Border>
+</Window>
