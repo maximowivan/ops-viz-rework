@@ -13,7 +13,7 @@ public sealed class FlowGraph
 {
     public const double StandardNodeW = 200;
     public const double StandardNodeH = 66;
-    public const double FanLeafW = 164;
+    public const double FanLeafW = 176;
     public const double FanLeafH = 52;
     public const double FanHubW = 190;
     public const double FanHubH = 66;
@@ -31,7 +31,7 @@ public sealed class FlowGraph
     private const double FanCellGapX = 40;
     private const double FanCellGapY = 38;
     private const int FanMaxRowsPerColumn = 14;
-    private const int FanMinNodes = 80;
+    private const int FanMinNodes = 3;
 
     public List<FlowNode> Nodes { get; } = new();
     public List<FlowEdge> Edges { get; } = new();
@@ -126,8 +126,12 @@ public sealed class FlowGraph
         {
             edge.Src.Out.Add(edge);
             edge.Dst.In.Add(edge);
-            edge.Src.OutMass += edge.Mass;
-            edge.Dst.InMass += edge.Mass;
+            // Итоги узла — по ролям: «расход» объекта = массы источников его исходящих
+            // операций, «приход» = массы приёмников входящих. Толщина/подпись ребра при
+            // этом по-прежнему ориентируются на максимум сторон (edge.Mass), чтобы связь
+            // с нулевой стороной не исчезала со схемы.
+            edge.Src.OutMass += edge.SourceMass;
+            edge.Dst.InMass += edge.ReceiverMass;
             edge.Src.Operations.AddRange(edge.Ops);
             edge.Dst.Operations.AddRange(edge.Ops);
             edge.MainProduct = edge.Products
@@ -171,8 +175,12 @@ public sealed class FlowGraph
     {
         var srcMass = op.SourceMass;
         var dstMass = op.ReceiverMass;
-        var mass = Math.Max(srcMass ?? 0, dstMass ?? 0);
+        var src = srcMass is { } s && !double.IsNaN(s) && !double.IsInfinity(s) && s > 0 ? s : 0;
+        var dst = dstMass is { } d && !double.IsNaN(d) && !double.IsInfinity(d) && d > 0 ? d : 0;
+        var mass = Math.Max(src, dst);
         if (double.IsNaN(mass) || double.IsInfinity(mass) || mass < 0) mass = 0;
+        edge.SourceMass += src;
+        edge.ReceiverMass += dst;
         edge.Mass += mass;
         edge.Count++;
         edge.Ops.Add(op);
@@ -406,7 +414,7 @@ public sealed class FlowGraph
             else if (node.In.Count == 0 && node.Out.Count == 1) leaves.Add(node);
             else return false;
         }
-        if (hubs.Count == 0 || leaves.Count < FanMinNodes / 2) return false;
+        if (hubs.Count == 0 || leaves.Count < 2) return false;
         if (hubs.Count + leaves.Count != Nodes.Count) return false;
 
         // Листья каждого узла: продукт ребра, затем имя — стабильный порядок.

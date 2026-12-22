@@ -14,6 +14,25 @@ namespace OpsVizRework.Services;
 /// <summary>Команды без окна: --selftest, --pitest, --diagnose.</summary>
 public static class Cli
 {
+    /// <summary>Консольный вывод всегда в UTF-8; для перенаправленного stdout ставим свой StreamWriter.</summary>
+    private static void EnsureUtf8Console()
+    {
+        try
+        {
+            var utf8 = new UTF8Encoding(false);
+            if (Console.IsOutputRedirected)
+                Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true });
+            else
+                Console.OutputEncoding = utf8;
+            if (Console.IsErrorRedirected)
+                Console.SetError(new StreamWriter(Console.OpenStandardError(), utf8) { AutoFlush = true });
+        }
+        catch
+        {
+            // консоль может отсутствовать (WinExe) — не критично
+        }
+    }
+
     public static string Usage() => string.Join(Environment.NewLine, new[]
     {
         "OpsViz Rework — разбор операций перекачки I-OMS + PI System",
@@ -30,8 +49,15 @@ public static class Cli
         "Настройки и журналы: %AppData%\\OpsVizRework (или --data-dir)."
     });
 
+    public static void PrintUsage()
+    {
+        EnsureUtf8Console();
+        Console.WriteLine(Usage());
+    }
+
     public static int RunSelfTest(string[] args)
     {
+        EnsureUtf8Console();
         try
         {
             var demo = args.Any(a => a.Equals("--demo", StringComparison.OrdinalIgnoreCase));
@@ -112,7 +138,7 @@ public static class Cli
 
             var summary = ReportBuilder.BuildSummaryMarkdown(
                 diagnoses,
-                snapshot.SourceTitle + (demo ? " (синтетические данные)" : ""),
+                snapshot.SourceTitle,
                 started,
                 options.ThresholdPct,
                 providerName ?? "PI не читался (файл)");
@@ -156,6 +182,7 @@ public static class Cli
 
     public static int RunPiTest(string[] args)
     {
+        EnsureUtf8Console();
         if (args.Length == 0)
         {
             Console.Error.WriteLine("Использование: --pitest <тег> [отчёт.txt] [сервер PI]");
@@ -185,6 +212,7 @@ public static class Cli
 
     public static int RunDiagnose(string[] args)
     {
+        EnsureUtf8Console();
         try
         {
             var report = args.Length > 0 && !string.IsNullOrWhiteSpace(args[0]) ? args[0] : null;
@@ -200,4 +228,3 @@ public static class Cli
         }
     }
 }
-

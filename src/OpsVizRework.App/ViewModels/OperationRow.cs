@@ -99,7 +99,7 @@ public sealed partial class OperationRow : ObservableObject
 
     public string SourceMassText => Operation.SourceMass.HasValue ? Num.Mass(Operation.SourceMass) : "—";
     public string ReceiverMassText => Operation.ReceiverMass.HasValue ? Num.Mass(Operation.ReceiverMass) : "—";
-    public string DeltaText => Operation.Delta.HasValue ? Num.Signed(Operation.Delta, "+N3;-N3;0") : "—";
+    public string DeltaText => Operation.Delta.HasValue ? Num.Signed(Operation.Delta, "+#,##0.000;-#,##0.000;0") : "—";
     public string DeltaPctText => Operation.DeltaPct.HasValue ? Num.Pct(Operation.DeltaPct) + " %" : "—";
     public double? SourceMassValue => Operation.SourceMass;
     public double? ReceiverMassValue => Operation.ReceiverMass;
@@ -132,4 +132,3 @@ public sealed partial class OperationRow : ObservableObject
     private static string FirstNonEmpty(params string?[] values) =>
         values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v)) ?? "";
 }
-

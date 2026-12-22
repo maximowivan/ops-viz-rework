@@ -1,6 +1,475 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:OpsVizRework.ViewModels"
              x:Class="OpsVizRework.Views.OverviewPage">
-  <TextBlock Text="Обзор смены" Classes="h1" />
-</UserControl>
+  <UserControl.Resources>
+    <vm:ProductDotConverter x:Key="ProductDot" />
+    <vm:QueueStripeConverter x:Key="QueueStripe" />
+    <vm:FlagLabelConverter x:Key="FlagLabel" />
+    <vm:MassPairLineConverter x:Key="MassPairLine" />
+    <vm:DeltaLineConverter x:Key="DeltaLine" />
+    <vm:DeltaBrushConverter x:Key="DeltaBrush" />
+  </UserControl.Resources>
 
+  <UserControl.Styles>
+    <!-- KPI-карточки: кликабельные, с мягкой тенью и активным состоянием -->
+    <Style Selector="Button.kpi">
+      <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderBrush2}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="14,13,12,12" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Stretch" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="{TemplateBinding CornerRadius}" BoxShadow="{StaticResource CardShadow}" Padding="{TemplateBinding Padding}">
+            <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                              HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Button.kpi:pointerover">
+      <Setter Property="Background" Value="#FBFDFE" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderStrongBrush}" />
+    </Style>
+    <Style Selector="Button.kpi:pressed">
+      <Setter Property="Background" Value="#F2F8F9" />
+    </Style>
+    <Style Selector="Button.kpi.active">
+      <Setter Property="Background" Value="#F4FAFA" />
+      <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+      <Setter Property="BorderThickness" Value="1.5" />
+    </Style>
+    <Style Selector="Button.kpi.active:pointerover">
+      <Setter Property="Background" Value="#EFF8F8" />
+      <Setter Property="BorderBrush" Value="{StaticResource AccentDarkBrush}" />
+    </Style>
+
+    <!-- Строки очереди: кнопка с полностью локальным шаблоном, чтобы не зависеть от темы -->
+    <Style Selector="Button.queue-row">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0,0,0,3" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Stretch" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
+            <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                              HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Button.queue-row:pointerover">
+      <Setter Property="Background" Value="#F4F8FA" />
+      <Setter Property="BorderBrush" Value="#DCE6ED" />
+    </Style>
+    <Style Selector="Button.queue-row.critical">
+      <Setter Property="Background" Value="#FFF7F6" />
+      <Setter Property="BorderBrush" Value="#F8DFDD" />
+    </Style>
+    <Style Selector="Button.queue-row.critical:pointerover">
+      <Setter Property="Background" Value="#FEF1F0" />
+      <Setter Property="BorderBrush" Value="#F2C8C5" />
+    </Style>
+    <Style Selector="Button.queue-row.warning">
+      <Setter Property="Background" Value="#FFFBF3" />
+      <Setter Property="BorderBrush" Value="#F6E6C8" />
+    </Style>
+    <Style Selector="Button.queue-row.warning:pointerover">
+      <Setter Property="Background" Value="#FFF7E8" />
+      <Setter Property="BorderBrush" Value="#EFD5A3" />
+    </Style>
+    <Style Selector="Button.queue-row.selected">
+      <Setter Property="Background" Value="{StaticResource AccentSoftBrush}" />
+      <Setter Property="BorderBrush" Value="#69BFC2" />
+    </Style>
+    <Style Selector="Button.queue-row.selected:pointerover">
+      <Setter Property="Background" Value="#D7EFEF" />
+      <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+    </Style>
+
+    <!-- Приветственные действия -->
+    <Style Selector="Button.welcome-action">
+      <Setter Property="Background" Value="{StaticResource SurfaceAltBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderBrush2}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="11" />
+      <Setter Property="Padding" Value="15,14,14,14" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Stretch" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
+            <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                              HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Button.welcome-action:pointerover">
+      <Setter Property="Background" Value="#F0F8F8" />
+      <Setter Property="BorderBrush" Value="{StaticResource AccentBorderBrush}" />
+    </Style>
+    <Style Selector="Button.welcome-action.primary">
+      <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+    </Style>
+    <Style Selector="Button.welcome-action.primary:pointerover">
+      <Setter Property="Background" Value="{StaticResource AccentDarkBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource AccentDarkBrush}" />
+    </Style>
+    <Style Selector="Button.welcome-action:disabled">
+      <Setter Property="Opacity" Value="0.55" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,*" RowSpacing="12">
+    <!-- Шапка страницы -->
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <StackPanel Spacing="1">
+        <TextBlock Text="ОБЗОР СМЕНЫ" Classes="eyebrow" Foreground="{StaticResource AccentBrush}" LetterSpacing="0.9" />
+        <TextBlock Text="Сводка по смене" Classes="h1" FontSize="22" />
+        <TextBlock x:Name="HeaderSubtitle" FontSize="12" Foreground="{StaticResource InkSoftBrush}" TextTrimming="CharacterEllipsis"
+                   Text="Данные ещё не загружены — выберите источник ниже." Margin="0,3,0,0" />
+      </StackPanel>
+      <Border x:Name="HeaderNote" Grid.Column="1" VerticalAlignment="Center" CornerRadius="12" Padding="10,5" BorderThickness="1"
+              Background="#FFF4DC" BorderBrush="#F1D9A6" IsVisible="False">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Ellipse x:Name="HeaderNoteDot" Width="6" Height="6" Fill="#D97706" VerticalAlignment="Center" />
+          <TextBlock x:Name="HeaderNoteText" FontSize="11.5" FontWeight="SemiBold" Foreground="#8A5A00" Text="Демо-набор · синтетические данные" />
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- Рабочая область с данными -->
+    <Grid x:Name="DataRoot" Grid.Row="1" RowDefinitions="Auto,*" RowSpacing="12">
+      <!-- 5 KPI-карточек -->
+      <Grid Grid.Row="0" ColumnDefinitions="*,*,*,*,*" ColumnSpacing="10">
+        <Button x:Name="CardOps" Grid.Column="0" Classes="kpi" Tag="All" Click="Kpi_Click"
+                ToolTip.Tip="Все операции выбранного периода. Нажмите, чтобы показать их в очереди.">
+          <Grid RowDefinitions="Auto,Auto,Auto,Auto">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <Border x:Name="KpiOpsTile" Width="30" Height="30" CornerRadius="8" Background="{StaticResource AccentSoftBrush}">
+                <PathIcon x:Name="KpiOpsIcon" Data="{StaticResource IconList}" Width="16" Height="16" Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <PathIcon Grid.Column="2" Data="{StaticResource IconChevronRight}" Width="13" Height="13" Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock x:Name="KpiOpsValue" Grid.Row="1" Text="0" FontFamily="Bahnschrift, Segoe UI" FontSize="30" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" Margin="0,7,0,0" />
+            <TextBlock Grid.Row="2" Text="Операций" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" Margin="0,1,0,0" />
+            <TextBlock x:Name="KpiOpsCaption" Grid.Row="3" Text="за выбранный период" Classes="caption" TextWrapping="Wrap" Margin="0,2,0,0" />
+          </Grid>
+        </Button>
+
+        <Button x:Name="CardAttention" Grid.Column="1" Classes="kpi" Tag="Attention" Click="Kpi_Click"
+                ToolTip.Tip="Операции с нулевой или отсутствующей массой и разбалансом выше допуска. Нажмите, чтобы показать их в очереди.">
+          <Grid RowDefinitions="Auto,Auto,Auto,Auto">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <Border x:Name="KpiAttentionTile" Width="30" Height="30" CornerRadius="8" Background="{StaticResource DangerSoftBrush}">
+                <PathIcon x:Name="KpiAttentionIcon" Data="{StaticResource IconAlert}" Width="15" Height="15" Foreground="{StaticResource DangerBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <PathIcon Grid.Column="2" Data="{StaticResource IconChevronRight}" Width="13" Height="13" Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock x:Name="KpiAttentionValue" Grid.Row="1" Text="0" FontFamily="Bahnschrift, Segoe UI" FontSize="30" FontWeight="SemiBold" Foreground="{StaticResource DangerBrush}" Margin="0,7,0,0" />
+            <TextBlock Grid.Row="2" Text="Требуют разбора" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" TextWrapping="Wrap" Margin="0,1,0,0" />
+            <TextBlock x:Name="KpiAttentionCaption" Grid.Row="3" Text="очередь пуста" Classes="caption" TextWrapping="Wrap" Margin="0,2,0,0" />
+          </Grid>
+        </Button>
+
+        <Button x:Name="CardZero" Grid.Column="2" Classes="kpi" Tag="ZeroMissing" Click="Kpi_Click"
+                ToolTip.Tip="Операции, где хотя бы одна масса равна нулю или отсутствует. Нажмите, чтобы показать их в очереди.">
+          <Grid RowDefinitions="Auto,Auto,Auto,Auto">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <Border x:Name="KpiZeroTile" Width="30" Height="30" CornerRadius="8" Background="{StaticResource DangerSoftBrush}">
+                <PathIcon x:Name="KpiZeroIcon" Data="{StaticResource IconAlert}" Width="15" Height="15" Foreground="{StaticResource DangerBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <PathIcon Grid.Column="2" Data="{StaticResource IconChevronRight}" Width="13" Height="13" Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock x:Name="KpiZeroValue" Grid.Row="1" Text="0" FontFamily="Bahnschrift, Segoe UI" FontSize="30" FontWeight="SemiBold" Foreground="{StaticResource DangerBrush}" Margin="0,7,0,0" />
+            <TextBlock Grid.Row="2" Text="Нули и нет массы" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" TextWrapping="Wrap" Margin="0,1,0,0" />
+            <TextBlock x:Name="KpiZeroCaption" Grid.Row="3" Text="не обнаружено" Classes="caption" TextWrapping="Wrap" Margin="0,2,0,0" />
+          </Grid>
+        </Button>
+
+        <Button x:Name="CardImbalance" Grid.Column="3" Classes="kpi" Tag="Imbalance" Click="Kpi_Click"
+                ToolTip.Tip="Операции, где расхождение масс превышает допуск. Нажмите, чтобы показать их в очереди.">
+          <Grid RowDefinitions="Auto,Auto,Auto,Auto">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <Border x:Name="KpiImbalanceTile" Width="30" Height="30" CornerRadius="8" Background="{StaticResource WarningSoftBrush}">
+                <PathIcon x:Name="KpiImbalanceIcon" Data="{StaticResource IconAlert}" Width="15" Height="15" Foreground="{StaticResource WarningBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <PathIcon Grid.Column="2" Data="{StaticResource IconChevronRight}" Width="13" Height="13" Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock x:Name="KpiImbalanceValue" Grid.Row="1" Text="0" FontFamily="Bahnschrift, Segoe UI" FontSize="30" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" Margin="0,7,0,0" />
+            <TextBlock Grid.Row="2" Text="Разбаланс &gt; допуска" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" TextWrapping="Wrap" Margin="0,1,0,0" />
+            <TextBlock x:Name="KpiImbalanceCaption" Grid.Row="3" Text="в пределах допуска 5%" Classes="caption" TextWrapping="Wrap" Margin="0,2,0,0" />
+          </Grid>
+        </Button>
+
+        <Button x:Name="CardManual" Grid.Column="4" Classes="kpi" Tag="Manual" Click="Kpi_Click"
+                ToolTip.Tip="Операции с ручным вводом массы. В подписи — сколько операций не закрыто. Нажмите, чтобы показать операции с ручным вводом.">
+          <Grid RowDefinitions="Auto,Auto,Auto,Auto">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <Border x:Name="KpiManualTile" Width="30" Height="30" CornerRadius="8" Background="{StaticResource SurfaceMutedBrush}">
+                <PathIcon x:Name="KpiManualIcon" Data="{StaticResource IconInfo}" Width="16" Height="16" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <PathIcon Grid.Column="2" Data="{StaticResource IconChevronRight}" Width="13" Height="13" Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock x:Name="KpiManualValue" Grid.Row="1" Text="0" FontFamily="Bahnschrift, Segoe UI" FontSize="30" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" Margin="0,7,0,0" />
+            <TextBlock Grid.Row="2" Text="Ручной ввод" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" Margin="0,1,0,0" />
+            <TextBlock x:Name="KpiManualCaption" Grid.Row="3" Text="не закрыты: 0" Classes="caption" Margin="0,2,0,0" />
+          </Grid>
+        </Button>
+      </Grid>
+
+      <!-- Очередь разбора -->
+      <Border Grid.Row="1" Classes="card" Padding="0" ClipToBounds="True">
+        <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="16,11,12,0">
+            <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+              <TextBlock Text="Очередь разбора" Classes="h2" FontSize="15.5" VerticalAlignment="Center" />
+              <Border Classes="badge accent" VerticalAlignment="Center" Padding="8,2">
+                <TextBlock x:Name="QueueCountBadge" Text="0" />
+              </Border>
+              <TextBlock x:Name="QueueHint" Classes="caption" VerticalAlignment="Center" Margin="3,1,0,0" Text="сначала критичные" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="link" Click="OpenTable_Click" ToolTip.Tip="Открыть полную таблицу операций: поиск, сортировка, отметки и экспорт">
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <TextBlock Text="Открыть в таблице" VerticalAlignment="Center" />
+                <PathIcon Data="{StaticResource IconArrowRight}" Width="12" Height="12" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </Grid>
+
+          <WrapPanel Grid.Row="1" Margin="16,9,12,0">
+            <Button x:Name="ChipAttention" Classes="chip active" Margin="0,0,6,4" Tag="Attention" Click="Chip_Click">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="Все проблемы" VerticalAlignment="Center" />
+                <TextBlock x:Name="ChipAttentionCount" Text="0" FontWeight="SemiBold" Opacity="0.7" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="ChipZero" Classes="chip" Margin="0,0,6,4" Tag="ZeroMissing" Click="Chip_Click">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="Нули и нет массы" VerticalAlignment="Center" />
+                <TextBlock x:Name="ChipZeroCount" Text="0" FontWeight="SemiBold" Opacity="0.7" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="ChipImbalance" Classes="chip" Margin="0,0,6,4" Tag="Imbalance" Click="Chip_Click">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="Разбаланс" VerticalAlignment="Center" />
+                <TextBlock x:Name="ChipImbalanceCount" Text="0" FontWeight="SemiBold" Opacity="0.7" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="ChipManual" Classes="chip" Margin="0,0,6,4" Tag="Manual" Click="Chip_Click">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="Ручной ввод" VerticalAlignment="Center" />
+                <TextBlock x:Name="ChipManualCount" Text="0" FontWeight="SemiBold" Opacity="0.7" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="ChipOpen" Classes="chip" Margin="0,0,6,4" Tag="Open" Click="Chip_Click">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="Не закрыты" VerticalAlignment="Center" />
+                <TextBlock x:Name="ChipOpenCount" Text="0" FontWeight="SemiBold" Opacity="0.7" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="ChipAll" Classes="chip" Margin="0,0,6,4" Tag="All" Click="Chip_Click">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="Все операции" VerticalAlignment="Center" />
+                <TextBlock x:Name="ChipAllCount" Text="0" FontWeight="SemiBold" Opacity="0.7" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </WrapPanel>
+
+          <Border Grid.Row="2" Height="1" Background="{StaticResource BorderSoftBrush}" Margin="0,5,0,0" />
+
+          <ScrollViewer x:Name="QueueScroll" Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl x:Name="QueueList" ItemsSource="{Binding Rows}" Margin="10,9,10,9">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Button Classes="queue-row"
+                          Classes.critical="{Binding IsCritical}"
+                          Classes.warning="{Binding IsWarning}"
+                          Classes.selected="{Binding IsSelected}"
+                          Click="QueueRow_Click"
+                          ToolTip.Tip="Выбрать операцию — разбор откроется справа">
+                    <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10" Margin="7,8,12,8">
+                      <!-- Цветная полоса важности -->
+                      <Border Grid.Column="0" Width="4" CornerRadius="2" Margin="0,1" VerticalAlignment="Stretch">
+                        <Border.Background>
+                          <MultiBinding Converter="{StaticResource QueueStripe}">
+                            <Binding Path="IsAttention" />
+                            <Binding Path="IsNormal" />
+                            <Binding Path="Severity" />
+                          </MultiBinding>
+                        </Border.Background>
+                      </Border>
+
+                      <!-- Время -->
+                      <StackPanel Grid.Column="1" Width="80" VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Text="{Binding TimeText}" FontFamily="Bahnschrift, Segoe UI" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" />
+                        <TextBlock Text="{Binding EndText}" FontSize="10.5" Foreground="{StaticResource MutedBrush}" IsVisible="{Binding !IsOpen}" />
+                        <TextBlock Text="не закрыта" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource InfoBrush}" IsVisible="{Binding IsOpen}" />
+                      </StackPanel>
+
+                      <!-- Маршрут и продукт -->
+                      <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="3">
+                        <TextBlock Text="{Binding RouteText}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}"
+                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RouteText}" />
+                        <Grid ColumnDefinitions="Auto,*" VerticalAlignment="Center">
+                          <Ellipse Width="7" Height="7" Fill="{Binding ProductShort, Converter={StaticResource ProductDot}}" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="1" Text="{Binding ProductText}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="6,0,0,0"
+                                     TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProductText}" VerticalAlignment="Center" />
+                        </Grid>
+                      </StackPanel>
+
+                      <!-- Массы, Δ и признак -->
+                      <StackPanel Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="2">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
+                          <Ellipse Width="8" Height="8" Fill="{Binding Mark, Converter={x:Static vm:MarkDotBrushConverter.Instance}}" IsVisible="{Binding IsMarked}" VerticalAlignment="Center" />
+                          <Border Classes="badge" Classes.critical="{Binding IsCritical}" Classes.warning="{Binding IsWarning}" Classes.success="{Binding IsNormal}"
+                                  ToolTip.Tip="{Binding IssueLabel}">
+                            <TextBlock Text="{Binding IssueLabel, Converter={StaticResource FlagLabel}}" />
+                          </Border>
+                        </StackPanel>
+                        <TextBlock HorizontalAlignment="Right" FontFamily="Bahnschrift, Segoe UI" FontSize="12.5" Foreground="{StaticResource InkBrush}" Margin="0,2,0,0">
+                          <TextBlock.Text>
+                            <MultiBinding Converter="{StaticResource MassPairLine}">
+                              <Binding Path="SourceMassText" />
+                              <Binding Path="ReceiverMassText" />
+                            </MultiBinding>
+                          </TextBlock.Text>
+                        </TextBlock>
+                        <TextBlock HorizontalAlignment="Right" FontFamily="Bahnschrift, Segoe UI" FontSize="11.5" Text="{Binding Operation.Delta, Converter={StaticResource DeltaLine}}">
+                          <TextBlock.Foreground>
+                            <MultiBinding Converter="{StaticResource DeltaBrush}" ConverterParameter="queue">
+                              <Binding Path="IsCritical" />
+                              <Binding Path="IsWarning" />
+                            </MultiBinding>
+                          </TextBlock.Foreground>
+                        </TextBlock>
+                      </StackPanel>
+                    </Grid>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+
+          <!-- Пустое состояние очереди -->
+          <Grid x:Name="QueueEmpty" Grid.Row="3" IsVisible="False">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Orientation="Horizontal" Spacing="14" Margin="24,18,24,26" MaxWidth="660">
+              <Border x:Name="QueueEmptyIconTile" Width="46" Height="46" CornerRadius="23" Background="{StaticResource SuccessSoftBrush}" VerticalAlignment="Top" Margin="0,2,0,0">
+                <PathIcon x:Name="QueueEmptyIcon" Data="{StaticResource IconCheckCircle}" Width="21" Height="21" Foreground="{StaticResource SuccessBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <StackPanel Spacing="4" MaxWidth="520">
+                <TextBlock x:Name="QueueEmptyTitle" Classes="h3" FontSize="14.5" Text="Явных проблем нет" />
+                <TextBlock x:Name="QueueEmptyText" Classes="muted" FontSize="12" TextWrapping="Wrap" Text="" />
+                <Button x:Name="QueueEmptyButton" Classes="link" HorizontalAlignment="Left" Margin="-4,3,0,0" Click="QueueEmptyButton_Click">
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock x:Name="QueueEmptyButtonText" Text="Показать все проблемы" VerticalAlignment="Center" />
+                    <PathIcon Data="{StaticResource IconArrowRight}" Width="12" Height="12" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </StackPanel>
+          </Grid>
+
+          <!-- Нижняя подсказка очереди -->
+          <Border x:Name="QueueFooter" Grid.Row="4" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="0,1,0,0" Background="{StaticResource SurfaceAltBrush}" Padding="16,7">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <PathIcon Data="{StaticResource IconInfo}" Width="12" Height="12" Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center" />
+                <TextBlock Classes="caption" FontSize="11" Text="Выберите операцию — разбор откроется справа" VerticalAlignment="Center" />
+              </StackPanel>
+              <TextBlock Grid.Column="1" Classes="caption" FontSize="11" Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center"
+                         Text="Ctrl+F — поиск по таблице операций" />
+            </Grid>
+          </Border>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- Приветственный экран, когда данные ещё не загружены -->
+    <Grid x:Name="WelcomeRoot" Grid.Row="1" IsVisible="False">
+      <Border Classes="card" MaxWidth="900" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="0" ClipToBounds="True">
+        <Grid RowDefinitions="5,*">
+          <Border Grid.Row="0">
+            <Border.Background>
+              <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+                <GradientStop Color="#0B8A8F" Offset="0" />
+                <GradientStop Color="#3CB8B2" Offset="0.5" />
+                <GradientStop Color="#0B8A8F" Offset="1" />
+              </LinearGradientBrush>
+            </Border.Background>
+          </Border>
+          <StackPanel Grid.Row="1" Margin="32,28,32,26">
+            <StackPanel Orientation="Horizontal" Spacing="14">
+              <Border Width="52" Height="52" CornerRadius="14" Background="{StaticResource AccentSoftBrush}" VerticalAlignment="Top">
+                <PathIcon Data="{StaticResource IconFlow}" Width="25" Height="25" Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <StackPanel Spacing="3" VerticalAlignment="Center">
+                <TextBlock Text="С ЧЕГО НАЧАТЬ" Classes="eyebrow" Foreground="{StaticResource AccentBrush}" LetterSpacing="1" />
+                <TextBlock Text="Загрузите смену — покажем, что требует разбора" Classes="h1" FontSize="21" TextWrapping="Wrap" />
+              </StackPanel>
+            </StackPanel>
+
+            <TextBlock Classes="muted" FontSize="12.5" TextWrapping="Wrap" Margin="0,16,0,0" LineHeight="20"
+                       Text="OpsViz соберёт операции в единую очередь: нули и отсутствующие массы, разбаланс выше допуска, ручной ввод и незакрытые операции. Выберите операцию — разбор с тегами PI откроется справа, а тренд, DataLink и отчёт помогут закрыть заявку." />
+
+            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10" Margin="0,20,0,0">
+              <Button x:Name="WelcomeFromDbButton" Grid.Column="0" Classes="welcome-action primary" Click="WelcomeFromDb_Click"
+                      ToolTip.Tip="Загрузить операции I-OMS за выбранный период (F5)">
+                <Grid RowDefinitions="Auto,Auto,Auto">
+                  <Border Width="34" Height="34" CornerRadius="9" Background="#2EFFFFFF" HorizontalAlignment="Left">
+                    <PathIcon Data="{StaticResource IconRefresh}" Width="17" Height="17" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                  <TextBlock Grid.Row="1" Text="Из базы" FontSize="14" FontWeight="SemiBold" Foreground="White" Margin="0,11,0,0" />
+                  <TextBlock Grid.Row="2" Text="Операции I-OMS за выбранный период. Только чтение." FontSize="11.5" Foreground="#DDF3F3" TextWrapping="Wrap" Margin="0,4,0,0" />
+                </Grid>
+              </Button>
+              <Button x:Name="WelcomeOpenFileButton" Grid.Column="1" Classes="welcome-action" Click="WelcomeOpenFile_Click"
+                      ToolTip.Tip="Открыть Excel-выгрузку с листом «Операции» или CSV (Ctrl+O)">
+                <Grid RowDefinitions="Auto,Auto,Auto">
+                  <Border Width="34" Height="34" CornerRadius="9" Background="{StaticResource AccentSoftBrush}" HorizontalAlignment="Left">
+                    <PathIcon Data="{StaticResource IconFolder}" Width="17" Height="17" Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                  <TextBlock Grid.Row="1" Text="Открыть файл" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" Margin="0,11,0,0" />
+                  <TextBlock Grid.Row="2" Text="Excel-выгрузка с листом «Операции» или CSV." FontSize="11.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                </Grid>
+              </Button>
+              <Button x:Name="WelcomeDemoButton" Grid.Column="2" Classes="welcome-action" Click="WelcomeDemo_Click"
+                      ToolTip.Tip="Загрузить встроенный демо-набор: 12 операций с типовыми заявками и смоделированным PI">
+                <Grid RowDefinitions="Auto,Auto,Auto">
+                  <Border Width="34" Height="34" CornerRadius="9" Background="{StaticResource WarningSoftBrush}" HorizontalAlignment="Left">
+                    <PathIcon Data="{StaticResource IconPlay}" Width="16" Height="16" Foreground="{StaticResource WarningBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                  <TextBlock Grid.Row="1" Text="Демо-набор" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" Margin="0,11,0,0" />
+                  <TextBlock Grid.Row="2" Text="12 синтетических операций с типовыми заявками. Без подключения к PI и базе." FontSize="11.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                </Grid>
+              </Button>
+            </Grid>
+
+            <TextBlock Classes="caption" FontSize="11" Margin="0,16,0,0" TextWrapping="Wrap"
+                       Text="Подсказка: F5 — загрузить из базы · Ctrl+O — открыть файл. Данные не покидают компьютер: приложение только читает I-OMS и PI." />
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

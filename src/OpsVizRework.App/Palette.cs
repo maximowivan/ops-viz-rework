@@ -11,20 +11,28 @@ public static class Palette
     public static readonly Color Muted = Color.Parse("#6B7A89");
     public static readonly Color Faint = Color.Parse("#9AA7B4");
     public static readonly Color Surface = Color.Parse("#FFFFFF");
+    public static readonly Color SurfaceAlt = Color.Parse("#F7F9FB");
+    public static readonly Color SurfaceMuted = Color.Parse("#EEF2F6");
     public static readonly Color AppBg = Color.Parse("#F1F4F7");
+    public static readonly Color BorderSoft = Color.Parse("#EDF1F5");
     public static readonly Color Border = Color.Parse("#E1E7ED");
     public static readonly Color BorderStrong = Color.Parse("#CBD5DF");
     public static readonly Color Accent = Color.Parse("#0B8A8F");
     public static readonly Color AccentDark = Color.Parse("#086F73");
     public static readonly Color AccentSoft = Color.Parse("#E2F4F4");
+    public static readonly Color AccentBorder = Color.Parse("#B3E1E1");
     public static readonly Color Danger = Color.Parse("#C93636");
     public static readonly Color DangerSoft = Color.Parse("#FDECEB");
+    public static readonly Color DangerBorder = Color.Parse("#F2BCB9");
     public static readonly Color Warning = Color.Parse("#B86E00");
     public static readonly Color WarningSoft = Color.Parse("#FFF4E0");
+    public static readonly Color WarningBorder = Color.Parse("#F0D39B");
     public static readonly Color Success = Color.Parse("#157A54");
     public static readonly Color SuccessSoft = Color.Parse("#E5F6EE");
+    public static readonly Color SuccessBorder = Color.Parse("#B7E1CD");
     public static readonly Color Info = Color.Parse("#2E5FB2");
     public static readonly Color InfoSoft = Color.Parse("#EAF0FB");
+    public static readonly Color InfoBorder = Color.Parse("#C7D7F3");
     public static readonly Color HeaderBg = Color.Parse("#0C1B29");
     public static readonly Color HeaderBg2 = Color.Parse("#163247");
     public static readonly Color HeaderText = Color.Parse("#F1F7FB");
@@ -124,4 +132,3 @@ public static class Palette
         }
     }
 }
-

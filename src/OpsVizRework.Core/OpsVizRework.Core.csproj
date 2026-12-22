@@ -9,7 +9,8 @@
     <AssemblyName>OpsVizRework.Core</AssemblyName>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <!-- System.Data.OleDb помечен как Windows-only; приложение Windows-only. -->
-    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <!-- IL3000: AF SDK ищет сборку в GAC/PIPC; в single-file Assembly.Location пуст — это ожидаемо. -->
+    <NoWarn>$(NoWarn);CA1416;IL3000</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,4 +21,3 @@
   </ItemGroup>
 
 </Project>
-

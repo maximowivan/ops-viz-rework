@@ -1,6 +1,464 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:OpsVizRework.ViewModels"
+             xmlns:conv="using:OpsVizRework.Converters"
              x:Class="OpsVizRework.Views.OperationsPage">
-  <TextBlock Text="Операции" Classes="h1" />
-</UserControl>
+  <UserControl.Resources>
+    <vm:MassForegroundConverter x:Key="MassFg" />
+    <vm:DeltaBrushConverter x:Key="DeltaBrush" />
+    <vm:DeltaSignedConverter x:Key="DeltaSigned" />
+    <vm:FlagLabelConverter x:Key="FlagLabel" />
+    <vm:ProductDotConverter x:Key="ProductDot" />
+    <vm:MarkFillConverter x:Key="MarkFill" />
+    <vm:MarkRingConverter x:Key="MarkRing" />
+    <conv:MarkForegroundConverter x:Key="MarkFg" />
+    <conv:SeverityBrushConverter x:Key="SeverityBrush" />
+  </UserControl.Resources>
 
+  <UserControl.Styles>
+    <!-- Поле поиска -->
+    <Style Selector="Border.search-box">
+      <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderStrongBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Height" Value="34" />
+    </Style>
+    <Style Selector="Border.search-box.focused">
+      <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+    </Style>
+    <Style Selector="Border.search-box TextBox">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="FontSize" Value="12.5" />
+    </Style>
+    <!-- Убираем собственную рамку Fluent-TextBox (в т.ч. на :focus/:pointerover): рамку рисует Border.search-box. -->
+    <Style Selector="Border.search-box TextBox /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.search-box TextBox:pointerover /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.search-box TextBox:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+
+    <!-- Кнопка отметки в строке таблицы -->
+    <Style Selector="Button.mark-btn">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Width" Value="24" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" CornerRadius="12">
+            <ContentPresenter Content="{TemplateBinding Content}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Button.mark-btn:pointerover">
+      <Setter Property="Background" Value="#E9EFF4" />
+    </Style>
+    <Style Selector="Button.mark-btn:pressed">
+      <Setter Property="Background" Value="#DCE5EC" />
+    </Style>
+    <!-- Чуть компактнее батч-кнопки, чтобы весь тулбар помещался в одну строку при ширине 1240. -->
+    <Style Selector="Button.batch-btn">
+      <Setter Property="Padding" Value="8,6" />
+    </Style>
+
+    <!-- Таблица: локальная «лёгкая» стилизация DataGrid -->
+    <Style Selector="DataGrid#OpsGrid">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="RowBackground" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="FontSize" Value="12.5" />
+    </Style>
+    <Style Selector="DataGrid#OpsGrid DataGridColumnHeader">
+      <Setter Property="Background" Value="{StaticResource SurfaceAltBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="MinHeight" Value="38" />
+      <Setter Property="Padding" Value="8,0,2,0" />
+    </Style>
+    <Style Selector="DataGrid#OpsGrid DataGridColumnHeader:pointerover">
+      <Setter Property="Background" Value="#EBF1F5" />
+      <Setter Property="Foreground" Value="{StaticResource InkSoftBrush}" />
+    </Style>
+    <Style Selector="DataGrid#OpsGrid DataGridCell">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="DataGrid#OpsGrid DataGridRow">
+      <Setter Property="MinHeight" Value="0" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,Auto,*" RowSpacing="10">
+    <!-- Шапка: заголовок, счётчик, поиск, продукт -->
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <StackPanel Spacing="1">
+        <TextBlock Text="ЖУРНАЛ ОПЕРАЦИЙ" Classes="eyebrow" Foreground="{StaticResource AccentBrush}" LetterSpacing="0.9" />
+        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <TextBlock Text="Операции смены" Classes="h1" FontSize="22" VerticalAlignment="Center" />
+          <Border x:Name="CounterBadgeBox" Classes="badge accent" VerticalAlignment="Center" Padding="9,3" ToolTip.Tip="Показано операций из общего числа за выбранный период">
+            <TextBlock x:Name="CounterBadge" Text="0 из 0" FontSize="11.5" />
+          </Border>
+        </StackPanel>
+      </StackPanel>
+
+      <StackPanel x:Name="SearchPanel" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Border x:Name="SearchBorder" Classes="search-box" Width="268" ToolTip.Tip="Поиск по объектам, продуктам, тегам, UID и признаку. Несколько слов — все должны встретиться. Ctrl+F">
+          <Grid ColumnDefinitions="Auto,*,Auto" Margin="10,0,6,0">
+            <PathIcon Data="{StaticResource IconSearch}" Width="14" Height="14" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+            <TextBox x:Name="SearchBox" Grid.Column="1" Watermark="Поиск: объект, продукт, тег, UID…" VerticalAlignment="Center"
+                     TextChanged="SearchBox_TextChanged" KeyDown="SearchBox_KeyDown" GotFocus="SearchBox_GotFocus" LostFocus="SearchBox_LostFocus" />
+            <Button x:Name="SearchClearButton" Grid.Column="2" Classes="icon-btn" Width="24" Height="24" MinWidth="24" MinHeight="24" Padding="3" IsVisible="False"
+                    Click="SearchClear_Click" ToolTip.Tip="Очистить поиск (Esc)">
+              <PathIcon Data="{StaticResource IconClose}" Width="11" Height="11" />
+            </Button>
+          </Grid>
+        </Border>
+        <ComboBox x:Name="ProductCombo" Width="168" Height="34" VerticalAlignment="Center"
+                  ItemsSource="{Binding ProductChoices}" SelectedItem="{Binding SelectedProduct, Mode=TwoWay}"
+                  ToolTip.Tip="Фильтр по продукту источника или приёмника" />
+      </StackPanel>
+    </Grid>
+
+    <!-- Чипы статусов + сброс -->
+    <Grid x:Name="FiltersRow" Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+      <WrapPanel VerticalAlignment="Center">
+        <Button x:Name="ChipAll" Classes="chip active" Margin="0,0,6,4" Tag="All" Click="Chip_Click">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="Все" VerticalAlignment="Center" />
+            <TextBlock x:Name="ChipAllCount" Text="0" FontWeight="SemiBold" Opacity="0.7" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="ChipAttention" Classes="chip" Margin="0,0,6,4" Tag="Attention" Click="Chip_Click">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="Требуют внимания" VerticalAlignment="Center" />
+            <TextBlock x:Name="ChipAttentionCount" Text="0" FontWeight="SemiBold" Opacity="0.7" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="ChipZero" Classes="chip" Margin="0,0,6,4" Tag="ZeroMissing" Click="Chip_Click">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="Нули и нет массы" VerticalAlignment="Center" />
+            <TextBlock x:Name="ChipZeroCount" Text="0" FontWeight="SemiBold" Opacity="0.7" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="ChipImbalance" Classes="chip" Margin="0,0,6,4" Tag="Imbalance" Click="Chip_Click">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="Разбаланс" VerticalAlignment="Center" />
+            <TextBlock x:Name="ChipImbalanceCount" Text="0" FontWeight="SemiBold" Opacity="0.7" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="ChipManual" Classes="chip" Margin="0,0,6,4" Tag="Manual" Click="Chip_Click">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="Ручной ввод" VerticalAlignment="Center" />
+            <TextBlock x:Name="ChipManualCount" Text="0" FontWeight="SemiBold" Opacity="0.7" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="ChipOpen" Classes="chip" Margin="0,0,6,4" Tag="Open" Click="Chip_Click">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="Не закрыты" VerticalAlignment="Center" />
+            <TextBlock x:Name="ChipOpenCount" Text="0" FontWeight="SemiBold" Opacity="0.7" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="ChipMarked" Classes="chip" Margin="0,0,6,4" Tag="Marked" Click="Chip_Click"
+                ToolTip.Tip="Показать только операции с цветной отметкой">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="Отмеченные" VerticalAlignment="Center" />
+            <TextBlock x:Name="ChipMarkedCount" Text="0" FontWeight="SemiBold" Opacity="0.7" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </WrapPanel>
+      <Button x:Name="ResetFiltersButton" Grid.Column="1" Classes="toolbar" VerticalAlignment="Top" Click="ResetFilters_Click"
+              ToolTip.Tip="Сбросить поиск, статус и продукт (отметки не снимаются)">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <PathIcon Data="{StaticResource IconClose}" Width="12" Height="12" VerticalAlignment="Center" />
+          <TextBlock Text="Сбросить фильтры" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+    </Grid>
+
+    <!-- Карточка таблицы -->
+    <Border Grid.Row="2" Classes="card" Padding="0" ClipToBounds="True">
+      <Grid RowDefinitions="Auto,*,Auto">
+        <!-- Панель батч-действий -->
+        <Border x:Name="TableToolbar" Grid.Row="0" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="0,0,0,1" Padding="12,8,10,7">
+          <WrapPanel VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center" Height="30" Margin="0,0,10,3">
+              <Ellipse Width="6" Height="6" Fill="{StaticResource AccentBrush}" VerticalAlignment="Center" />
+              <TextBlock x:Name="TableSummaryText" Text="0 из 0 · отмечено 0" FontSize="12" Foreground="{StaticResource InkSoftBrush}" VerticalAlignment="Center" />
+            </StackPanel>
+            <Button x:Name="TrendMarkedButton" Classes="toolbar batch-btn" Margin="0,0,6,3" Click="TrendMarked_Click"
+                    ToolTip.Tip="Открыть тренд по тегам всех отмеченных операций (окно охватит их время начала и конца)">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource IconChart}" Width="13" Height="13" VerticalAlignment="Center" />
+                <TextBlock Text="Тренд по отмеченным" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="DataLinkButton" Classes="toolbar batch-btn" Margin="0,0,6,3" Click="DataLink_Click"
+                    ToolTip.Tip="Сохранить CSV для PI DataLink: теги и моменты времени отмеченных операций и связанных с ними тегов">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource IconDownload}" Width="13" Height="13" VerticalAlignment="Center" />
+                <TextBlock Text="DataLink CSV…" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="AuditButton" Classes="toolbar batch-btn" Margin="0,0,6,3" Click="AuditMarked_Click"
+                    ToolTip.Tip="Открыть журнал аудита I-OMS (кто, когда и что менял) по отмеченным операциям">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource IconList}" Width="13" Height="13" VerticalAlignment="Center" />
+                <TextBlock Text="Аудит отмеченных" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Border Width="1" Height="20" Background="{StaticResource BorderBrush2}" Margin="2,0,8,3" VerticalAlignment="Center" />
+            <Button x:Name="ClearMarksButton" Classes="toolbar batch-btn" Margin="0,0,0,3" Click="ClearMarks_Click"
+                    ToolTip.Tip="Снять все цветные отметки со всех операций">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource IconClose}" Width="12" Height="12" VerticalAlignment="Center" />
+                <TextBlock Text="Снять отметки" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </WrapPanel>
+        </Border>
+
+        <!-- Таблица + пустое состояние -->
+        <Grid Grid.Row="1">
+          <DataGrid x:Name="OpsGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                    CanUserSortColumns="True" CanUserResizeColumns="True" CanUserReorderColumns="False"
+                    MinColumnWidth="40" ColumnHeaderHeight="38" RowHeight="48"
+                    SelectionMode="Extended" ClipboardCopyMode="None"
+                    HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                    HorizontalGridLinesBrush="{StaticResource BorderSoftBrush}"
+                    Background="Transparent" BorderThickness="0" RowBackground="Transparent"
+                    ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                    ScrollViewer.VerticalScrollBarVisibility="Auto"
+                    ItemsSource="{Binding View}">
+            <DataGrid.Resources>
+              <!-- Локальные кисти для «лёгкой» таблицы: мягкое выделение, аккуратный ховер, компактный значок сортировки. -->
+              <x:Double x:Key="DataGridSortIconMinWidth">12</x:Double>
+              <SolidColorBrush x:Key="DataGridGridLinesBrush" Color="#E6ECF1" />
+              <SolidColorBrush x:Key="DataGridColumnHeaderBackgroundBrush" Color="#F7F9FB" />
+              <SolidColorBrush x:Key="DataGridColumnHeaderHoveredBackgroundBrush" Color="#ECF2F6" />
+              <SolidColorBrush x:Key="DataGridColumnHeaderPressedBackgroundBrush" Color="#E2EAF0" />
+              <SolidColorBrush x:Key="DataGridColumnHeaderForegroundBrush" Color="#6B7A89" />
+              <SolidColorBrush x:Key="DataGridRowHoveredBackgroundColor" Color="#140B8A8F" />
+              <SolidColorBrush x:Key="DataGridRowSelectedBackgroundBrush" Color="#E2F4F4" />
+              <SolidColorBrush x:Key="DataGridRowSelectedHoveredBackgroundBrush" Color="#D5EEEE" />
+              <SolidColorBrush x:Key="DataGridRowSelectedUnfocusedBackgroundBrush" Color="#E2F4F4" />
+              <SolidColorBrush x:Key="DataGridRowSelectedHoveredUnfocusedBackgroundBrush" Color="#D5EEEE" />
+              <x:Double x:Key="DataGridRowSelectedBackgroundOpacity">1</x:Double>
+              <x:Double x:Key="DataGridRowSelectedHoveredBackgroundOpacity">1</x:Double>
+              <x:Double x:Key="DataGridRowSelectedUnfocusedBackgroundOpacity">1</x:Double>
+              <x:Double x:Key="DataGridRowSelectedHoveredUnfocusedBackgroundOpacity">1</x:Double>
+              <!-- Прямоугольник фокуса ячейки не рисуем: выбранная строка уже подсвечена акцентом. -->
+              <SolidColorBrush x:Key="DataGridCellFocusVisualPrimaryBrush" Color="#00FFFFFF" />
+              <SolidColorBrush x:Key="DataGridCellFocusVisualSecondaryBrush" Color="#00FFFFFF" />
+              <SolidColorBrush x:Key="DataGridCurrencyVisualPrimaryBrush" Color="#00FFFFFF" />
+            </DataGrid.Resources>
+            <DataGrid.Columns>
+              <!-- Отметка + цветная полоса важности -->
+              <DataGridTemplateColumn Header="" Width="38" CanUserSort="False" CanUserResize="False">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="5" Margin="5,0,0,0" VerticalAlignment="Center">
+                      <Border Grid.Column="0" Width="3" Height="24" CornerRadius="1.5" VerticalAlignment="Center"
+                              IsVisible="{Binding IsAttention}" Background="{Binding Severity, Converter={StaticResource SeverityBrush}}" />
+                      <Button Grid.Column="1" Classes="mark-btn" Click="MarkButton_Click"
+                              ToolTip.Tip="Отметка: клик — сменить цвет, правый клик — выбрать цвет или снять">
+                        <Border Width="20" Height="20" CornerRadius="10"
+                                Background="{Binding Mark, Converter={StaticResource MarkFill}}"
+                                BorderBrush="{Binding Mark, Converter={StaticResource MarkRing}}" BorderThickness="1.5">
+                          <Ellipse Width="7" Height="7" Fill="{Binding Mark, Converter={StaticResource MarkFg}}" IsVisible="{Binding IsMarked}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                      </Button>
+                    </Grid>
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+
+              <!-- Начало / конец -->
+              <DataGridTemplateColumn Header="Начало" Width="92" SortMemberPath="Start">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <StackPanel Tag="start" Margin="10,0,4,0" VerticalAlignment="Center" Spacing="2" ToolTip.Tip="{Binding StartFullText}">
+                      <TextBlock Text="{Binding TimeText}" FontFamily="Bahnschrift, Segoe UI" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" />
+                      <StackPanel Orientation="Horizontal" Spacing="3" IsVisible="{Binding !IsOpen}">
+                        <TextBlock Text="→" FontSize="10.5" Foreground="{StaticResource FaintBrush}" />
+                        <TextBlock Text="{Binding EndText}" FontSize="10.5" Foreground="{StaticResource MutedBrush}" />
+                      </StackPanel>
+                      <TextBlock Text="не закрыта" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource InfoBrush}" IsVisible="{Binding IsOpen}" />
+                    </StackPanel>
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+
+              <!-- Маршрут + продукт -->
+              <DataGridTemplateColumn Header="Маршрут" Width="*" MinWidth="120" SortMemberPath="RouteText">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <StackPanel Tag="route" Margin="10,0,10,0" VerticalAlignment="Center" Spacing="2">
+                      <TextBlock Text="{Binding RouteText}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}"
+                                 TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RouteText}" />
+                      <Grid ColumnDefinitions="Auto,*" VerticalAlignment="Center">
+                        <Ellipse Width="7" Height="7" Fill="{Binding ProductShort, Converter={StaticResource ProductDot}}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding ProductText}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="6,0,0,0"
+                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProductText}" VerticalAlignment="Center" />
+                      </Grid>
+                    </StackPanel>
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+
+              <!-- Масса источника -->
+              <DataGridTemplateColumn Header="Масса ист., т" Width="96" SortMemberPath="SourceMassValue">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBlock Tag="src" Text="{Binding SourceMassText}" FontFamily="Bahnschrift, Segoe UI" FontSize="12.5" FontWeight="SemiBold"
+                               Foreground="{Binding SourceMassValue, Converter={StaticResource MassFg}}"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,11,0"
+                               ToolTip.Tip="{Binding SourceMassText}" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+
+              <!-- Масса приёмника -->
+              <DataGridTemplateColumn Header="Масса приём., т" Width="112" SortMemberPath="ReceiverMassValue">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBlock Tag="rcv" Text="{Binding ReceiverMassText}" FontFamily="Bahnschrift, Segoe UI" FontSize="12.5" FontWeight="SemiBold"
+                               Foreground="{Binding ReceiverMassValue, Converter={StaticResource MassFg}}"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,11,0"
+                               ToolTip.Tip="{Binding ReceiverMassText}" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+
+              <!-- Δ, т -->
+              <DataGridTemplateColumn Header="Δ, т" Width="80" SortMemberPath="Operation.Delta">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBlock Tag="delta" Text="{Binding Operation.Delta, Converter={StaticResource DeltaSigned}}" FontFamily="Bahnschrift, Segoe UI" FontSize="12.5" FontWeight="SemiBold"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,11,0">
+                      <TextBlock.Foreground>
+                        <MultiBinding Converter="{StaticResource DeltaBrush}">
+                          <Binding Path="IsCritical" />
+                          <Binding Path="IsWarning" />
+                        </MultiBinding>
+                      </TextBlock.Foreground>
+                    </TextBlock>
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+
+              <!-- Δ, % -->
+              <DataGridTemplateColumn Header="Δ, %" Width="64" SortMemberPath="DeltaPctValue">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBlock Tag="pct" Text="{Binding DeltaPctText}" FontFamily="Bahnschrift, Segoe UI" FontSize="12.5" FontWeight="SemiBold"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,11,0" ToolTip.Tip="{Binding DeltaPctText}">
+                      <TextBlock.Foreground>
+                        <MultiBinding Converter="{StaticResource DeltaBrush}">
+                          <Binding Path="IsCritical" />
+                          <Binding Path="IsWarning" />
+                        </MultiBinding>
+                      </TextBlock.Foreground>
+                    </TextBlock>
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+
+              <!-- Признак -->
+              <DataGridTemplateColumn Header="Признак" Width="130" SortMemberPath="Priority">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <Border Tag="flag" Classes="badge row-badge" Classes.critical="{Binding IsCritical}" Classes.warning="{Binding IsWarning}" Classes.success="{Binding IsNormal}"
+                            HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,4,0" MaxWidth="116" Padding="6,2" ToolTip.Tip="{Binding IssueLabel}">
+                      <TextBlock Text="{Binding IssueLabel, Converter={StaticResource FlagLabel}}" TextTrimming="CharacterEllipsis" />
+                    </Border>
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+            </DataGrid.Columns>
+          </DataGrid>
+
+          <!-- Пустое состояние таблицы -->
+          <Border x:Name="EmptyPanel" IsVisible="False" Background="{StaticResource SurfaceBrush}">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="5" Margin="24,24,24,34" MaxWidth="540">
+              <Border x:Name="EmptyIconTile" Width="52" Height="52" CornerRadius="26" Background="{StaticResource SurfaceMutedBrush}" HorizontalAlignment="Center" Margin="0,0,0,6">
+                <PathIcon x:Name="EmptyIcon" Width="23" Height="23" Data="{StaticResource IconSearch}" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <TextBlock x:Name="EmptyTitle" Classes="h3" FontSize="15" TextAlignment="Center" Text="Ничего не найдено" />
+              <TextBlock x:Name="EmptyText" Classes="muted" FontSize="12" TextWrapping="Wrap" TextAlignment="Center" LineHeight="18" Text="" />
+              <StackPanel x:Name="EmptyActions" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,10,0,0" IsVisible="False">
+                <Button x:Name="EmptyResetButton" Classes="primary" Click="EmptyReset_Click" Content="Сбросить фильтры" IsVisible="False" />
+                <Button x:Name="EmptyFromDbButton" Classes="primary" Click="EmptyFromDb_Click" IsVisible="False" ToolTip.Tip="Загрузить операции I-OMS за выбранный период (F5)">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <PathIcon Data="{StaticResource IconRefresh}" Width="14" Height="14" VerticalAlignment="Center" />
+                    <TextBlock Text="Из базы" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="EmptyOpenFileButton" Classes="toolbar" Click="EmptyOpenFile_Click" IsVisible="False" ToolTip.Tip="Открыть Excel-выгрузку или CSV (Ctrl+O)">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <PathIcon Data="{StaticResource IconFolder}" Width="14" Height="14" VerticalAlignment="Center" />
+                    <TextBlock Text="Открыть файл" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="EmptyDemoButton" Classes="toolbar" Click="EmptyDemo_Click" IsVisible="False" ToolTip.Tip="Загрузить демо-набор из 12 операций">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <PathIcon Data="{StaticResource IconPlay}" Width="13" Height="13" VerticalAlignment="Center" />
+                    <TextBlock Text="Демо-набор" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </Grid>
+
+        <!-- Нижняя строка: статус страницы и копирование/экспорт -->
+        <Border x:Name="TableFooter" Grid.Row="2" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="0,1,0,0" Padding="12,7,12,7">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <TextBlock x:Name="PageStatusText" FontSize="11.5" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       Text="Ctrl+C — копировать выделенные строки в Excel (TSV) · правый клик по строке — меню" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Button x:Name="CopyButton" Classes="toolbar" Click="CopySelected_Click"
+                      ToolTip.Tip="Скопировать выделенные строки (Ctrl+C) в буфер как TSV с заголовками — вставляется в Excel">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource IconCopy}" Width="13" Height="13" VerticalAlignment="Center" />
+                  <TextBlock Text="Копировать" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="ExportCsvButton" Classes="toolbar" Click="ExportCsv_Click"
+                      ToolTip.Tip="Сохранить видимые (отфильтрованные) операции в CSV для Excel: 14 колонок, «;», UTF-8 BOM">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource IconDownload}" Width="13" Height="13" VerticalAlignment="Center" />
+                  <TextBlock Text="CSV…" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Grid>
+        </Border>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

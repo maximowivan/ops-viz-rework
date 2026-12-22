@@ -31,6 +31,20 @@ OpsVizRework.exe --demo
 
 Подробная инструкция для работы — [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
 
+## Скриншоты
+
+| Обзор смены и разбор операции | Тренд по панелям со сбросом сумматора |
+|---|---|
+| ![Обзор смены](docs/screenshots/overview_final_both_zero_after_pi.png) | ![Тренды по панелям](docs/screenshots/trends_panels_reset.png) |
+
+| Схема потоков | Операции смены |
+|---|---|
+| ![Схема потоков](docs/screenshots/schema_final.png) | ![Операции](docs/screenshots/operations_fixed_delta.png) |
+
+Остальные снимки (инспектор: теги и PI, разбаланс, ручной ввод и аудит, подсказка тега
+виртуальной линии; тренд: совмещённый режим и исправленная таблица; настройки, справка,
+период; оверлей схемы) — в [docs/screenshots](docs/screenshots).
+
 ## Что умеет
 
 ### Обзор смены
@@ -155,13 +169,13 @@ powershell -ExecutionPolicy Bypass -File tools\publish.ps1
 - `src/OpsVizRework.Core` — модели, импорт, аналитика, PI-слой, демо, отчёты, экспорт (без Avalonia);
 - `src/OpsVizRework.App` — Avalonia 11.3 UI: обзор, операции, инспектор, тренды, схема, диалоги;
 - `tests/OpsVizRework.Core.Tests` — xunit-тесты ядра (импорт, классификация, семантика тегов,
-  диагностика, TagGraph, DataLink, отчёты, PI на fake-читателе, демо-набор);
+  диагностика, TagGraph, DataLink, отчёты, PI на fake-читателе, демо-набор, итоги схемы);
 - `docs/` — анализ, план, архитектура, руководство, QA-отчёт;
 - `tools/` — публикация.
 
 ## Что проверено, а что — нет
 
-Проверено локально: сборка и тесты; запуск exe с `--demo`; скриншоты и UI-сценарии
+Проверено локально: сборка и тесты (307/307); запуск exe с `--demo`; скриншоты и UI-сценарии
 (обзор, операции, инспектор, тренд, схема, настройки); `--selftest --demo`, `--selftest`
 на Excel-фикстурах, `--diagnose`, `--pitest` без PI; сохранность оригинала.
 

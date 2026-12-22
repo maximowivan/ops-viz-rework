@@ -1,6 +1,232 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:OpsVizRework.Controls"
              x:Class="OpsVizRework.Views.SchemaPage">
-  <TextBlock Text="Схема потоков" Classes="h1" />
-</UserControl>
+  <UserControl.Styles>
+    <Style Selector="Button.op-row">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="7,6" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.op-row:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource SurfaceMutedBrush}" />
+    </Style>
+    <Style Selector="Button.op-row.selected">
+      <Setter Property="Background" Value="{StaticResource AccentSoftBrush}" />
+    </Style>
+    <Style Selector="Button.op-row.selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource AccentSoftBrush}" />
+    </Style>
+    <Style Selector="Button.op-row.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource AccentSoftBrush}" />
+    </Style>
+    <Style Selector="Button.zoom-btn">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{StaticResource InkSoftBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Width" Value="28" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.zoom-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource SurfaceMutedBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+    </Style>
+  </UserControl.Styles>
 
+  <Grid RowDefinitions="Auto,*" RowSpacing="10">
+    <!-- Шапка -->
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="2">
+        <TextBlock Text="Схема потоков" Classes="h1" />
+        <TextBlock x:Name="SubtitleText" Classes="caption" TextWrapping="Wrap"
+                   Text="Объекты и потоки массы по операциям смены" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Border x:Name="AttentionPill" Classes="badge warning" IsVisible="False" Padding="9,4">
+          <TextBlock x:Name="AttentionPillText" Text="" FontSize="11" />
+        </Border>
+      </StackPanel>
+    </Grid>
+
+    <!-- Карточка: панель инструментов + легенда + канвас -->
+    <Border Grid.Row="1" Classes="card" ClipToBounds="True" Padding="0">
+      <Grid RowDefinitions="Auto,Auto,*">
+        <!-- Панель инструментов -->
+        <Border Grid.Row="0" Padding="12,10" Background="{StaticResource SurfaceBrush}">
+          <WrapPanel x:Name="ToolbarPanel" Orientation="Horizontal">
+            <Grid Width="232" Height="32" Margin="0,0,8,4" VerticalAlignment="Center">
+              <TextBox x:Name="SearchBox" Watermark="Поиск объекта…" Padding="30,6,8,6"
+                       TextChanged="SearchBox_TextChanged" KeyDown="SearchBox_KeyDown"
+                       ToolTip.Tip="Поиск по названию объекта. Enter — первый результат, F3 — следующий; Ctrl+F — фокус в поле" />
+              <PathIcon Data="{StaticResource IconSearch}" Width="14" Height="14" Foreground="{StaticResource MutedBrush}"
+                        HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,0,0" IsHitTestVisible="False" />
+            </Grid>
+            <TextBlock x:Name="SearchInfo" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,8,4" IsVisible="False"
+                       TextTrimming="CharacterEllipsis" MaxWidth="160" />
+            <ComboBox x:Name="ProductCombo" Width="170" MinHeight="32" Margin="0,0,8,4" VerticalAlignment="Center"
+                      SelectionChanged="ProductCombo_SelectionChanged"
+                      ToolTip.Tip="Показать на схеме только потоки выбранного продукта" />
+            <Border Width="1" Height="20" Background="{StaticResource BorderBrush2}" Margin="2,0,10,4" VerticalAlignment="Center" />
+            <Button x:Name="GroupButton" Classes="chip" Click="GroupButton_Click" Margin="0,0,6,4" VerticalAlignment="Center"
+                    ToolTip.Tip="Объединять параллельные операции между одной парой объектов в одну связь (×N)">
+              <TextBlock Text="Группировать" />
+            </Button>
+            <Button x:Name="LabelsButton" Classes="chip" Click="LabelsButton_Click" Margin="0,0,6,4" VerticalAlignment="Center"
+                    ToolTip.Tip="Показывать массы на линиях схемы (при увеличении)">
+              <TextBlock Text="Подписи" />
+            </Button>
+            <Button x:Name="ChainButton" Classes="chip" Click="ChainButton_Click" Margin="0,0,6,4" VerticalAlignment="Center"
+                    ToolTip.Tip="Подсвечивать всю цепочку выбранного объекта или связи; остальные объекты приглушаются">
+              <TextBlock Text="Весь путь" />
+            </Button>
+            <Border Width="1" Height="20" Background="{StaticResource BorderBrush2}" Margin="4,0,10,4" VerticalAlignment="Center" />
+            <Button x:Name="FitButton" Classes="toolbar" Click="Fit_Click" Margin="0,0,6,4" VerticalAlignment="Center"
+                    ToolTip.Tip="Показать всю схему целиком (сбросить масштаб и сдвиг)">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource IconEye}" Width="14" Height="14" />
+                <TextBlock Text="Вписать" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="HiddenButton" Classes="toolbar" Click="ShowHidden_Click" Margin="0,0,6,4" VerticalAlignment="Center"
+                    IsVisible="False" ToolTip.Tip="Вернуть на схему скрытые объекты">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource IconEye}" Width="14" Height="14" />
+                <TextBlock x:Name="HiddenButtonText" Text="Показать скрытые" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="ResetButton" Classes="ghost" Click="Reset_Click" Margin="0,0,0,4" VerticalAlignment="Center"
+                    ToolTip.Tip="Сбросить фильтр продукта, поиск и режимы отображения; скрытые объекты не трогаются">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource IconRefresh}" Width="14" Height="14" />
+                <TextBlock Text="Сбросить" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </WrapPanel>
+        </Border>
+
+        <!-- Легенда -->
+        <Border x:Name="LegendStrip" Grid.Row="1" Background="{StaticResource SurfaceAltBrush}"
+                BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,1,0,1" Padding="12,7" IsVisible="False">
+          <WrapPanel x:Name="LegendPanel" Orientation="Horizontal" />
+        </Border>
+
+        <!-- Канвас и оверлеи -->
+        <Grid Grid.Row="2" Background="#F7FAFC" ClipToBounds="True">
+          <controls:GraphView x:Name="CanvasView" />
+
+          <!-- Пустое состояние / нет объектов в фильтре -->
+          <Border x:Name="EmptyPanel" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="500" Margin="20">
+            <StackPanel Spacing="10" HorizontalAlignment="Center">
+              <Border Width="54" Height="54" CornerRadius="16" Background="{StaticResource AccentSoftBrush}" HorizontalAlignment="Center">
+                <PathIcon Data="{StaticResource IconFlow}" Width="27" Height="27" Foreground="{StaticResource AccentDarkBrush}"
+                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <TextBlock x:Name="EmptyTitle" Classes="h2" TextAlignment="Center" TextWrapping="Wrap"
+                         Text="Схема потоков появится после загрузки операций" />
+              <TextBlock x:Name="EmptyText" Classes="muted" TextAlignment="Center" TextWrapping="Wrap" FontSize="12.5" LineHeight="19"
+                         Text="Загрузите смену из базы, откройте Excel/CSV или включите демо-набор — объекты и связи построятся автоматически." />
+              <StackPanel x:Name="EmptyLoadActions" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,6,0,0">
+                <Button Classes="primary" Click="EmptyDemo_Click">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <PathIcon Data="{StaticResource IconPlay}" Width="14" Height="14" />
+                    <TextBlock Text="Демо-набор" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="secondary" Click="EmptyDb_Click">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <PathIcon Data="{StaticResource IconRefresh}" Width="14" Height="14" />
+                    <TextBlock Text="Из базы" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="secondary" Click="EmptyFile_Click">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <PathIcon Data="{StaticResource IconFolder}" Width="14" Height="14" />
+                    <TextBlock Text="Открыть файл…" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+              <StackPanel x:Name="EmptyFilterActions" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,6,0,0" IsVisible="False">
+                <Button x:Name="EmptyResetButton" Classes="primary" Click="EmptyReset_Click" Content="Сбросить фильтры" />
+                <Button x:Name="EmptyShowHiddenButton" Classes="secondary" Click="ShowHidden_Click" IsVisible="False" Content="Показать скрытые" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- Карточка выбранного объекта / связи -->
+          <Border x:Name="OverlayPanel" Classes="card" IsVisible="False" Width="372" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                  Margin="12" ClipToBounds="True">
+            <StackPanel>
+              <Border x:Name="OverlayStripe" Height="4" Background="{StaticResource AccentBrush}" />
+              <Grid ColumnDefinitions="Auto,*,Auto" Margin="12,10,8,8">
+                <Border x:Name="OverlayIcon" Width="30" Height="30" CornerRadius="9" Background="{StaticResource AccentSoftBrush}" VerticalAlignment="Top">
+                  <TextBlock x:Name="OverlayIconText" Text="Р" FontSize="12.5" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                             Foreground="{StaticResource AccentDarkBrush}" />
+                </Border>
+                <StackPanel Grid.Column="1" Margin="9,0,4,0" Spacing="1">
+                  <TextBlock x:Name="OverlayEyebrow" Classes="eyebrow" Text="ОБЪЕКТ СХЕМЫ" />
+                  <TextBlock x:Name="OverlayTitle" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}"
+                             TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" LineHeight="18" />
+                  <TextBlock x:Name="OverlaySubtitle" Classes="caption" TextWrapping="Wrap" />
+                </StackPanel>
+                <Button Grid.Column="2" Classes="icon-btn" Click="OverlayClose_Click" VerticalAlignment="Top" ToolTip.Tip="Закрыть карточку (Esc)">
+                  <PathIcon Data="{StaticResource IconClose}" Width="13" Height="13" />
+                </Button>
+              </Grid>
+              <Border Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,1,0,1" Padding="12,8">
+                <Grid x:Name="OverlayStats" ColumnDefinitions="*,*,*" />
+              </Border>
+              <WrapPanel x:Name="OverlayChips" Orientation="Horizontal" Margin="12,8,8,0" />
+              <Grid ColumnDefinitions="*,Auto" Margin="12,9,12,2">
+                <TextBlock x:Name="OverlayOpsHeader" Classes="eyebrow" Text="ОПЕРАЦИИ" />
+                <TextBlock x:Name="OverlayOpsHint" Grid.Column="1" Classes="caption" Text="клик — открыть разбор справа" VerticalAlignment="Center" />
+              </Grid>
+              <ScrollViewer MaxHeight="184" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="OverlayOpsPanel" Margin="4,0,4,4" />
+              </ScrollViewer>
+              <Border x:Name="OverlayMore" IsVisible="False" Background="{StaticResource SurfaceAltBrush}"
+                      BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,1,0,0" Padding="12,6">
+                <TextBlock x:Name="OverlayMoreText" Classes="caption" TextWrapping="Wrap" />
+              </Border>
+            </StackPanel>
+          </Border>
+
+          <!-- Масштаб и подсказка -->
+          <StackPanel x:Name="ZoomPanel" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="12" Spacing="6">
+            <Border Classes="card-tight" Padding="4" HorizontalAlignment="Right">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button x:Name="ZoomOutButton" Classes="zoom-btn" Click="ZoomOut_Click" ToolTip.Tip="Уменьшить масштаб">
+                  <PathIcon Data="{StaticResource IconMinus}" Width="14" Height="14" />
+                </Button>
+                <Border Width="46" Height="28" VerticalAlignment="Center">
+                  <TextBlock x:Name="ZoomLabel" Text="100%" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource InkSoftBrush}"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <Button x:Name="ZoomInButton" Classes="zoom-btn" Click="ZoomIn_Click" ToolTip.Tip="Увеличить масштаб">
+                  <PathIcon Data="{StaticResource IconPlus}" Width="14" Height="14" />
+                </Button>
+                <Border Width="1" Height="18" Background="{StaticResource BorderBrush2}" Margin="2,0" VerticalAlignment="Center" />
+                <Button x:Name="FitSmallButton" Classes="zoom-btn" Click="Fit_Click" ToolTip.Tip="Вписать схему в окно">
+                  <PathIcon Data="{StaticResource IconExternal}" Width="14" Height="14" />
+                </Button>
+              </StackPanel>
+            </Border>
+            <Border Background="#E6FFFFFF" CornerRadius="6" Padding="7,3" HorizontalAlignment="Right">
+              <TextBlock FontSize="10.5" Foreground="{StaticResource MutedBrush}"
+                         Text="колесо — масштаб · тяните фон — сдвиг · ПКМ по объекту — действия" />
+            </Border>
+          </StackPanel>
+        </Grid>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

@@ -145,10 +145,10 @@ public sealed class FlowNode
     public required string Name { get; init; }
     public GraphObjectKind Kind { get; internal set; } = GraphObjectKind.Other;
 
-    /// <summary>Суммарная масса входящих связей (по каждой операции — максимум из масс сторон).</summary>
+    /// <summary>Суммарная масса входящих операций по стороне приёмника (что реально принято по учёту).</summary>
     public double InMass { get; internal set; }
 
-    /// <summary>Суммарная масса исходящих связей.</summary>
+    /// <summary>Суммарная масса исходящих операций по стороне источника (что реально отпущено по учёту).</summary>
     public double OutMass { get; internal set; }
 
     public int Layer { get; internal set; }
@@ -196,6 +196,10 @@ public sealed class FlowEdge
     public required FlowNode Dst { get; init; }
 
     public double Mass { get; internal set; }
+    /// <summary>Сумма масс сторон источника по операциям связи (для исходящего итога узла).</summary>
+    public double SourceMass { get; internal set; }
+    /// <summary>Сумма масс сторон приёмника по операциям связи (для входящего итога узла).</summary>
+    public double ReceiverMass { get; internal set; }
     public int Count { get; internal set; }
     public string MainProduct { get; internal set; } = "";
 

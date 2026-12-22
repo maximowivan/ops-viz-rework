@@ -1,6 +1,701 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="OpsVizRework.Views.InspectorView">
-  <TextBlock Text="Разбор операции" Classes="h2" />
-</UserControl>
+  <UserControl.Styles>
+    <!-- Кликабельная строка связанной операции (кнопка без рамки, растянутая на всю ширину). -->
+    <Style Selector="Button.row-link">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="7,6" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+    </Style>
+    <Style Selector="Button.row-link:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+    </Style>
+    <Style Selector="Button.row-link:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource AccentSoftBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+    </Style>
+    <!-- Ссылки в нижней панели действий и «Ещё N». -->
+    <Style Selector="Button.footer-link">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{StaticResource AccentDarkBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="5,3" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="CornerRadius" Value="6" />
+    </Style>
+    <Style Selector="Button.footer-link:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource AccentSoftBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource AccentDarkBrush}" />
+    </Style>
+  </UserControl.Styles>
 
+  <Border Background="{StaticResource SurfaceBrush}"
+          BorderBrush="{StaticResource BorderBrush2}"
+          BorderThickness="1"
+          CornerRadius="12"
+          BoxShadow="{StaticResource CardShadow}"
+          ClipToBounds="True">
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
+
+      <!-- ===================================================== закреплённая шапка карточки -->
+      <Border Grid.Row="0" Padding="16,10,8,10" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="0,0,0,1">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Border Width="22" Height="22" CornerRadius="6" Background="{StaticResource AccentSoftBrush}">
+              <PathIcon Data="{StaticResource IconEye}" Width="12" Height="12" Foreground="{StaticResource AccentDarkBrush}"
+                        HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <TextBlock Text="РАЗБОР ОПЕРАЦИИ" Classes="eyebrow" FontWeight="SemiBold" LetterSpacing="0.7" VerticalAlignment="Center" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="icon-btn" Click="Close_Click" IsVisible="{Binding HasSelection}"
+                  ToolTip.Tip="Закрыть разбор. Чтобы открыть снова, нажмите на операцию в очереди или таблице.">
+            <PathIcon Data="{StaticResource IconClose}" Width="14" Height="14" />
+          </Button>
+        </Grid>
+      </Border>
+
+      <!-- ===================================================== баннер ошибки локальных действий -->
+      <Border Grid.Row="1" IsVisible="{Binding HasBanner}" Background="{StaticResource DangerSoftBrush}"
+              BorderBrush="{StaticResource DangerBorderBrush}" BorderThickness="1" CornerRadius="9" Padding="9,7,6,7" Margin="13,10,13,0">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <Border Width="19" Height="19" CornerRadius="10" Background="{StaticResource DangerBrush}" VerticalAlignment="Top" Margin="0,1,0,0">
+            <TextBlock Text="!" FontSize="11" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <TextBlock Grid.Column="1" Text="{Binding BannerText}" FontSize="11.5" Foreground="{StaticResource DangerBrush}"
+                     TextWrapping="Wrap" LineHeight="16" Margin="7,1,4,0" />
+          <Button Grid.Column="2" Classes="icon-btn" Click="BannerClose_Click" Width="22" Height="22" MinWidth="22" MinHeight="22"
+                  Padding="0" VerticalAlignment="Top" ToolTip.Tip="Скрыть сообщение">
+            <PathIcon Data="{StaticResource IconClose}" Width="11" Height="11" />
+          </Button>
+        </Grid>
+      </Border>
+
+      <!-- ===================================================== прокручиваемое содержимое + всплывающее уведомление -->
+      <Grid Grid.Row="2">
+        <ScrollViewer x:Name="InspectorScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <Grid>
+            <!-- placeholder: операция не выбрана / разбор не построен -->
+            <StackPanel IsVisible="{Binding ShowPlaceholder}" Margin="26,58,26,28" Spacing="10" HorizontalAlignment="Center">
+              <Border Width="56" Height="56" CornerRadius="28" Background="{StaticResource AccentSoftBrush}" HorizontalAlignment="Center">
+                <PathIcon Data="{StaticResource IconEye}" Width="25" Height="25" Foreground="{StaticResource AccentDarkBrush}"
+                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <TextBlock Text="РАЗБОР ОПЕРАЦИИ" Classes="eyebrow" HorizontalAlignment="Center" Margin="0,6,0,0" FontWeight="SemiBold" LetterSpacing="0.7" />
+              <TextBlock Text="{Binding PlaceholderTitle}" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}"
+                         HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding PlaceholderHint}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextAlignment="Center"
+                         TextWrapping="Wrap" LineHeight="19" MaxWidth="300" />
+              <Border Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1"
+                      CornerRadius="10" Padding="12,9" Margin="0,8,0,0" MaxWidth="310">
+                <StackPanel Spacing="5">
+                  <TextBlock Text="В карточке разбора:" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
+                  <TextBlock Text="• вердикт и следующий шаг" FontSize="11.5" Foreground="{StaticResource InkSoftBrush}" />
+                  <TextBlock Text="• массы, ручной ввод и допуск" FontSize="11.5" Foreground="{StaticResource InkSoftBrush}" />
+                  <TextBlock Text="• подтверждение тегами PI, связанные операции и аудит" FontSize="11.5" Foreground="{StaticResource InkSoftBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+
+            <!-- содержимое разбора -->
+            <StackPanel IsVisible="{Binding ShowContent}" Margin="16,13,16,18" Spacing="13">
+
+              <!-- ============ 1. Шапка операции: маршрут, бейджи, реквизиты ============ -->
+              <StackPanel Spacing="8">
+                <StackPanel Spacing="2">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <Border Width="24" Height="24" CornerRadius="7" Background="{StaticResource AccentSoftBrush}" VerticalAlignment="Top" Margin="0,1,0,0"
+                            ToolTip.Tip="Источник — откуда перекачка">
+                      <TextBlock Text="И" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource AccentDarkBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Grid.Column="1" Text="{Binding SourceName}" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}"
+                               TextWrapping="Wrap" LineHeight="22" Margin="9,0,0,0" ToolTip.Tip="{Binding SourceName}" />
+                  </Grid>
+                  <Grid ColumnDefinitions="24,*">
+                    <TextBlock Text="↓" FontSize="12" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Grid>
+                  <Grid ColumnDefinitions="Auto,*">
+                    <Border Width="24" Height="24" CornerRadius="7" Background="{StaticResource InfoSoftBrush}" VerticalAlignment="Top" Margin="0,1,0,0"
+                            ToolTip.Tip="Приёмник — куда поступает продукт">
+                      <TextBlock Text="П" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource InfoBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Grid.Column="1" Text="{Binding ReceiverName}" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}"
+                               TextWrapping="Wrap" LineHeight="22" Margin="9,0,0,0" ToolTip.Tip="{Binding ReceiverName}" />
+                  </Grid>
+                </StackPanel>
+
+                <WrapPanel Orientation="Horizontal" Margin="0,1,0,0">
+                  <Border Background="{Binding SeverityPillBg}" BorderBrush="{Binding SeverityPillBorder}" BorderThickness="1" CornerRadius="10" Padding="8,3" Margin="0,0,6,4">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <Ellipse Width="6" Height="6" Fill="{Binding SeverityPillDot}" VerticalAlignment="Center" />
+                      <TextBlock Text="{Binding SeverityBadgeText}" Foreground="{Binding SeverityPillFg}" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Border>
+                  <Border IsVisible="{Binding HasIssueLabel}" Background="{StaticResource SurfaceMutedBrush}" CornerRadius="10" Padding="8,3" Margin="0,0,6,4"
+                          ToolTip.Tip="Признаки операции по массам (без учёта PI)">
+                    <TextBlock Text="{Binding IssueLabel}" Foreground="{StaticResource InkSoftBrush}" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                  </Border>
+                </WrapPanel>
+
+                <Border Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" CornerRadius="10" Padding="11,8,9,8">
+                  <StackPanel Spacing="5">
+                    <Grid ColumnDefinitions="Auto,*">
+                      <Ellipse Width="7" Height="7" Fill="{Binding ProductBrush}" VerticalAlignment="Center" IsVisible="{Binding ProductDotVisible}" Margin="0,0,6,0" />
+                      <TextBlock Grid.Column="1" Text="{Binding ProductLine}" FontSize="12" Foreground="{StaticResource InkSoftBrush}" TextWrapping="Wrap" LineHeight="16" />
+                    </Grid>
+                    <Grid ColumnDefinitions="76,*">
+                      <TextBlock Text="Период" FontSize="11.5" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Top" Margin="0,1,0,0" />
+                      <TextBlock Grid.Column="1" Text="{Binding PeriodText}" FontSize="12" Foreground="{StaticResource InkSoftBrush}" TextWrapping="Wrap" VerticalAlignment="Center" LineHeight="16" />
+                    </Grid>
+                    <Grid ColumnDefinitions="76,*">
+                      <TextBlock Text="Длительность" FontSize="11.5" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="{Binding DurationText}" FontSize="12" Foreground="{StaticResource InkSoftBrush}" TextWrapping="Wrap" VerticalAlignment="Center" LineHeight="16" />
+                    </Grid>
+                    <Grid ColumnDefinitions="76,*,Auto">
+                      <TextBlock Text="UID" FontSize="11.5" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="{Binding UidText}" Classes="mono" FontSize="11" Foreground="{StaticResource InkSoftBrush}" VerticalAlignment="Center"
+                                 TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding UidTooltip}" />
+                      <Button Grid.Column="2" Classes="icon-btn" Click="CopyUid_Click" IsVisible="{Binding HasUid}" ToolTip.Tip="Скопировать UID операции"
+                              Width="24" Height="24" MinWidth="24" MinHeight="24" Padding="0" Margin="4,0,0,0">
+                        <PathIcon Data="{StaticResource IconCopy}" Width="11.5" Height="11.5" />
+                      </Button>
+                    </Grid>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+
+              <!-- ============ 2. Вердикт + строка состояния PI ============ -->
+              <StackPanel Spacing="8">
+                <Border Background="{Binding VerdictBg}" BorderBrush="{Binding VerdictBorder}" BorderThickness="1" CornerRadius="12" Padding="13,12">
+                  <StackPanel Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <Border Width="26" Height="26" CornerRadius="8" Background="{Binding VerdictAccent}">
+                        <TextBlock Text="{Binding VerdictGlyph}" Foreground="White" FontWeight="Bold" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      </Border>
+                      <TextBlock Text="ВЕРДИКТ" Classes="eyebrow" FontWeight="Bold" Foreground="{Binding VerdictAccent}" VerticalAlignment="Center" LetterSpacing="0.7" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding VerdictText}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" TextWrapping="Wrap" LineHeight="21" />
+                    <Border Height="1" Background="{Binding VerdictDivider}" Margin="0,1,0,0" />
+                    <StackPanel Spacing="4">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="→" FontSize="12.5" FontWeight="Bold" Foreground="{Binding VerdictAccent}" VerticalAlignment="Center" />
+                        <TextBlock Text="ЧТО ДЕЛАТЬ ДАЛЬШЕ" Classes="eyebrow" VerticalAlignment="Center" Foreground="{StaticResource InkSoftBrush}" LetterSpacing="0.6" />
+                      </StackPanel>
+                      <TextBlock Text="{Binding NextStepText}" FontSize="12.5" Foreground="{StaticResource InkSoftBrush}" TextWrapping="Wrap" LineHeight="18.5" />
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+
+                <Border Background="{Binding PiStripBg}" BorderBrush="{Binding PiStripBorder}" BorderThickness="1" CornerRadius="10" Padding="11,9,9,9">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <Ellipse Width="7" Height="7" Fill="{Binding PiDotBrush}" VerticalAlignment="Top" Margin="0,5,0,0" />
+                    <StackPanel Grid.Column="1" Margin="8,0,0,0" Spacing="3">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{Binding PiStatusText}" FontSize="12" FontWeight="SemiBold" Foreground="{Binding PiTextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" LineHeight="16" />
+                        <Button Grid.Column="1" Classes="link" Content="Отменить" Click="CancelPi_Click" IsVisible="{Binding IsPiReading}"
+                                Padding="6,1" MinHeight="20" FontSize="11.5" VerticalAlignment="Center" />
+                      </Grid>
+                      <ProgressBar IsVisible="{Binding IsPiReading}" Height="3" Minimum="0" Maximum="100" Value="{Binding PiProgressPercent, Mode=OneWay}"
+                                   Foreground="{StaticResource AccentBrush}" Background="#D7EAEA" Margin="0,1,0,1" />
+                      <TextBlock Text="{Binding PiDetailText}" IsVisible="{Binding HasPiDetail}" FontSize="11.5" Foreground="{Binding PiDetailBrush}"
+                                 TextWrapping="Wrap" LineHeight="16" ToolTip.Tip="{Binding PiDetailTooltip}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </StackPanel>
+
+              <!-- ============ 3. Массы ============ -->
+              <Border Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" CornerRadius="12" Padding="13,11,13,11">
+                <StackPanel Spacing="9">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="МАССЫ" Classes="eyebrow" VerticalAlignment="Center" />
+                    <Border Grid.Column="1" Background="{Binding DeltaPillBg}" BorderBrush="{Binding DeltaPillBorder}" BorderThickness="1" CornerRadius="9" Padding="8,3"
+                            ToolTip.Tip="Δ — разница масс: приёмник минус источник; процент — от большей из масс. Допуск задаётся в настройках.">
+                      <TextBlock Text="{Binding DeltaPillText}" Foreground="{Binding DeltaPillFg}" FontSize="11" FontWeight="SemiBold" FontFamily="Bahnschrift, Segoe UI" VerticalAlignment="Center" />
+                    </Border>
+                  </Grid>
+                  <StackPanel Spacing="7">
+                    <StackPanel Spacing="4">
+                      <Grid ColumnDefinitions="84,*,Auto">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                          <Ellipse Width="7" Height="7" Fill="#0B8A8F" VerticalAlignment="Center" />
+                          <TextBlock Text="Источник" FontSize="12" Foreground="{StaticResource InkSoftBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="1" Text="{Binding SourceMassText}" HorizontalAlignment="Right" VerticalAlignment="Center" FontFamily="Bahnschrift, Segoe UI"
+                                   FontSize="19" FontWeight="SemiBold" Foreground="{Binding SourceMassBrush}" Margin="0,0,10,0" />
+                        <Border Grid.Column="2" Width="150" Height="8" CornerRadius="4" Background="#E3E9EF" VerticalAlignment="Center">
+                          <Border Height="8" CornerRadius="4" HorizontalAlignment="Left" Width="{Binding SourceBarWidth}" Background="#0B8A8F" />
+                        </Border>
+                      </Grid>
+                      <TextBlock Text="{Binding SourceManualText}" IsVisible="{Binding SourceManualVisible}" FontSize="11.5" Foreground="{StaticResource InfoBrush}"
+                                 TextWrapping="Wrap" LineHeight="16" Margin="0,0,0,0" />
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                      <Grid ColumnDefinitions="84,*,Auto">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                          <Ellipse Width="7" Height="7" Fill="#2E5FB2" VerticalAlignment="Center" />
+                          <TextBlock Text="Приёмник" FontSize="12" Foreground="{StaticResource InkSoftBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="1" Text="{Binding ReceiverMassText}" HorizontalAlignment="Right" VerticalAlignment="Center" FontFamily="Bahnschrift, Segoe UI"
+                                   FontSize="19" FontWeight="SemiBold" Foreground="{Binding ReceiverMassBrush}" Margin="0,0,10,0" />
+                        <Border Grid.Column="2" Width="150" Height="8" CornerRadius="4" Background="#E3E9EF" VerticalAlignment="Center">
+                          <Border Height="8" CornerRadius="4" HorizontalAlignment="Left" Width="{Binding ReceiverBarWidth}" Background="#2E5FB2" />
+                        </Border>
+                      </Grid>
+                      <TextBlock Text="{Binding ReceiverManualText}" IsVisible="{Binding ReceiverManualVisible}" FontSize="11.5" Foreground="{StaticResource InfoBrush}"
+                                 TextWrapping="Wrap" LineHeight="16" Margin="0,0,0,0" />
+                    </StackPanel>
+                  </StackPanel>
+                  <TextBlock Text="{Binding DeltaDetailText}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" LineHeight="16" />
+                </StackPanel>
+              </Border>
+
+              <!-- ============ 4. Выводы ============ -->
+              <StackPanel Spacing="7">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                  <TextBlock Text="ВЫВОДЫ" Classes="eyebrow" VerticalAlignment="Center" />
+                  <Border Background="{StaticResource SurfaceMutedBrush}" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding FindingsCountText}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource InkSoftBrush}" />
+                  </Border>
+                </StackPanel>
+
+                <TextBlock Text="Замечаний и подтверждений по операции нет." IsVisible="{Binding HasNoFindings}" FontSize="12" Foreground="{StaticResource MutedBrush}"
+                           TextWrapping="Wrap" Margin="2,0,0,0" />
+
+                <ItemsControl ItemsSource="{Binding Findings}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel Spacing="7" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" CornerRadius="10" Padding="10,9,11,10">
+                        <Grid ColumnDefinitions="Auto,*">
+                          <Border Width="24" Height="24" CornerRadius="8" Background="{Binding IconBg}" VerticalAlignment="Top" Margin="0,0,9,0">
+                            <TextBlock Text="{Binding Glyph}" Foreground="{Binding IconFg}" FontWeight="Bold" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                          </Border>
+                          <StackPanel Grid.Column="1" Spacing="4">
+                            <Grid ColumnDefinitions="*,Auto">
+                              <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" TextWrapping="Wrap" LineHeight="17" />
+                              <Border Grid.Column="1" IsVisible="{Binding HasSide}" Background="{Binding SideBg}" BorderBrush="{Binding SideBorder}" BorderThickness="1"
+                                      CornerRadius="6" Padding="5,1" VerticalAlignment="Top" Margin="6,1,0,0">
+                                <TextBlock Text="{Binding SideText}" FontSize="9" FontWeight="Bold" Foreground="{Binding SideFg}" LetterSpacing="0.4" />
+                              </Border>
+                            </Grid>
+                            <TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{StaticResource InkSoftBrush}" TextWrapping="Wrap" LineHeight="17" />
+                            <Border IsVisible="{Binding HasRecommendation}" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderSoftBrush}"
+                                    BorderThickness="1" CornerRadius="7" Padding="8,6" Margin="0,2,0,0">
+                              <Grid ColumnDefinitions="Auto,*">
+                                <TextBlock Text="→" FontSize="12" FontWeight="Bold" Foreground="{StaticResource AccentDarkBrush}" Margin="0,0,6,0" VerticalAlignment="Top" />
+                                <TextBlock Grid.Column="1" Text="{Binding Recommendation}" FontSize="11.5" Foreground="{StaticResource InkSoftBrush}" TextWrapping="Wrap" LineHeight="16" />
+                              </Grid>
+                            </Border>
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <Border IsVisible="{Binding HasFindingsHint}" Background="{StaticResource InfoSoftBrush}" BorderBrush="{StaticResource InfoBorderBrush}" BorderThickness="1" CornerRadius="9" Padding="9,7,10,7">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <Border Width="18" Height="18" CornerRadius="9" Background="{StaticResource InfoBrush}" VerticalAlignment="Top" Margin="0,1,0,0">
+                      <TextBlock Text="i" FontSize="10.5" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Grid.Column="1" Text="{Binding FindingsHintText}" FontSize="11.5" Foreground="{StaticResource InfoBrush}" TextWrapping="Wrap" LineHeight="16.5" Margin="7,0,0,0" />
+                  </Grid>
+                </Border>
+              </StackPanel>
+
+              <!-- ============ 5. Теги и PI ============ -->
+              <StackPanel Spacing="7">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                    <TextBlock Text="ТЕГИ И PI" Classes="eyebrow" VerticalAlignment="Center" />
+                    <Border Background="{StaticResource SurfaceMutedBrush}" CornerRadius="8" Padding="6,1" VerticalAlignment="Center"
+                            ToolTip.Tip="Тип тега определяется по имени (эвристика): суточный сумматор, масса/запас в ёмкости или тип не определён. Это предположение, а не паспорт тега.">
+                      <TextBlock Text="тип — по имени" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
+                    </Border>
+                  </StackPanel>
+                </Grid>
+
+                <ItemsControl ItemsSource="{Binding Sides}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel Spacing="9" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" CornerRadius="11" Padding="12,10,11,11">
+                        <StackPanel Spacing="0">
+                          <!-- роль + тип тега -->
+                          <Grid ColumnDefinitions="Auto,*,Auto">
+                            <Border Background="{Binding RoleSoftBrush}" BorderBrush="{Binding RoleBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="6,2" VerticalAlignment="Center">
+                              <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Ellipse Width="6" Height="6" Fill="{Binding RoleBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding RoleLabel}" Foreground="{Binding RoleBrush}" FontSize="9.5" FontWeight="Bold" LetterSpacing="0.5" VerticalAlignment="Center" />
+                              </StackPanel>
+                            </Border>
+                            <Border Grid.Column="2" Background="{StaticResource SurfaceMutedBrush}" CornerRadius="8" Padding="7,2" VerticalAlignment="Center"
+                                    IsVisible="{Binding HasTag}" ToolTip.Tip="{Binding KindTooltip}">
+                              <TextBlock Text="{Binding KindLabel}" FontSize="10" Foreground="{StaticResource InkSoftBrush}" FontWeight="SemiBold" />
+                            </Border>
+                          </Grid>
+
+                          <!-- тег + копирование -->
+                          <Grid ColumnDefinitions="*,Auto" Margin="0,7,0,0" IsVisible="{Binding HasTag}">
+                            <TextBlock Text="{Binding TagText}" Classes="mono" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}"
+                                       TextWrapping="Wrap" VerticalAlignment="Center" ToolTip.Tip="{Binding TagTooltip}" />
+                            <Button Grid.Column="1" Classes="icon-btn" Click="CopyTag_Click" ToolTip.Tip="Скопировать тег" Width="26" Height="26" MinWidth="26" MinHeight="26"
+                                    Padding="0" Margin="6,0,0,0" VerticalAlignment="Top">
+                              <PathIcon Data="{StaticResource IconCopy}" Width="12" Height="12" />
+                            </Button>
+                          </Grid>
+
+                          <!-- тег не указан: placeholder и подсказки -->
+                          <StackPanel IsVisible="{Binding ShowMissingTag}" Margin="0,8,0,0" Spacing="7">
+                            <Border Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" CornerRadius="8" Padding="9,7">
+                              <TextBlock Text="— тег не указан —" FontSize="12" Foreground="{StaticResource MutedBrush}" FontStyle="Italic" TextWrapping="Wrap" />
+                            </Border>
+                            <StackPanel IsVisible="{Binding HasSuggestions}" Spacing="4">
+                              <TextBlock Text="Возможные теги по другим операциям этого объекта:" FontSize="11.5" Foreground="{StaticResource InkSoftBrush}" TextWrapping="Wrap" LineHeight="16" />
+                              <ItemsControl ItemsSource="{Binding Suggestions}">
+                                <ItemsControl.ItemsPanel>
+                                  <ItemsPanelTemplate>
+                                    <StackPanel Spacing="4" />
+                                  </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate>
+                                    <Border Background="{StaticResource AccentSoftBrush}" BorderBrush="{StaticResource AccentBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="8,6,6,6">
+                                      <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2">
+                                          <TextBlock Text="{Binding Tag}" Classes="mono" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentDarkBrush}" TextWrapping="Wrap" />
+                                          <TextBlock Text="{Binding DetailText}" FontSize="11" Foreground="{StaticResource InkSoftBrush}" TextWrapping="Wrap" LineHeight="15" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Classes="link" Content="В тренде →" Click="SuggestionTrend_Click" VerticalAlignment="Center"
+                                                Margin="6,0,0,0" Padding="5,3" MinHeight="24" FontSize="11.5" FontWeight="SemiBold" ToolTip.Tip="{Binding ToolTipText}" />
+                                      </Grid>
+                                    </Border>
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                            </StackPanel>
+                            <TextBlock Text="Подсказок по другим операциям объекта нет." IsVisible="{Binding ShowNoSuggestionsNote}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                          </StackPanel>
+
+                          <!-- масса стороны / приборная и ручная -->
+                          <StackPanel IsVisible="{Binding ShowMassRows}" Margin="0,8,0,0" Spacing="5">
+                            <Grid ColumnDefinitions="*,Auto">
+                              <TextBlock Text="Масса стороны" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                              <TextBlock Grid.Column="1" Text="{Binding MassRowText}" FontFamily="Bahnschrift, Segoe UI" FontSize="12.5" FontWeight="SemiBold"
+                                         Foreground="{Binding MassRowBrush}" VerticalAlignment="Center" />
+                            </Grid>
+                            <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasManualRow}">
+                              <TextBlock Text="Приборная / ручная" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                              <TextBlock Grid.Column="1" Text="{Binding ManualRowText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource InfoBrush}"
+                                         TextWrapping="Wrap" TextAlignment="Right" MaxWidth="238" VerticalAlignment="Center" LineHeight="16" />
+                            </Grid>
+                          </StackPanel>
+
+                          <!-- значения на границах -->
+                          <StackPanel IsVisible="{Binding ShowBoundaryRows}" Margin="0,8,0,0" Spacing="6">
+                            <Border Height="1" Background="{StaticResource BorderSoftBrush}" Margin="0,0,0,1" />
+                            <StackPanel Spacing="1">
+                              <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="{Binding StartLabel}" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{Binding StartValueText}" FontFamily="Bahnschrift, Segoe UI" FontSize="12.5" FontWeight="SemiBold"
+                                           Foreground="{Binding StartValueBrush}" VerticalAlignment="Center" />
+                              </Grid>
+                              <TextBlock Text="{Binding StartNoteText}" IsVisible="{Binding IsStartNoteVisible}" FontSize="11" Foreground="{Binding StartNoteBrush}"
+                                         TextWrapping="Wrap" HorizontalAlignment="Right" TextAlignment="Right" Margin="0,1,0,0" LineHeight="15" />
+                            </StackPanel>
+                            <StackPanel Spacing="1">
+                              <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="{Binding EndLabel}" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{Binding EndValueText}" FontFamily="Bahnschrift, Segoe UI" FontSize="12.5" FontWeight="SemiBold"
+                                           Foreground="{Binding EndValueBrush}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                              </Grid>
+                              <TextBlock Text="{Binding EndNoteText}" IsVisible="{Binding IsEndNoteVisible}" FontSize="11" Foreground="{Binding EndNoteBrush}"
+                                         TextWrapping="Wrap" HorizontalAlignment="Right" TextAlignment="Right" Margin="0,1,0,0" LineHeight="15" />
+                            </StackPanel>
+                          </StackPanel>
+
+                          <!-- Δ тега / ожидаемое изменение / масса − Δ -->
+                          <StackPanel IsVisible="{Binding ShowDeltaRows}" Margin="0,8,0,0" Spacing="5">
+                            <Border Height="1" Background="{StaticResource BorderSoftBrush}" Margin="0,0,0,1" />
+                            <Grid ColumnDefinitions="*,Auto">
+                              <TextBlock Text="Δ тега (конец − начало)" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"
+                                         ToolTip.Tip="Фактическое изменение показаний: конец минус начало. Для запаса в ёмкости источника оно отрицательное; при сбросе сумматора арифметическая Δ недействительна." />
+                              <TextBlock Grid.Column="1" Text="{Binding DeltaRowText}" FontFamily="Bahnschrift, Segoe UI" FontSize="12.5" FontWeight="SemiBold"
+                                         Foreground="{Binding DeltaRowBrush}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                            </Grid>
+                            <Grid ColumnDefinitions="*,Auto">
+                              <TextBlock Text="Ожидаемое изменение" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"
+                                         ToolTip.Tip="Положительная величина изменения тега, соответствующая расходу с учётом типа тега: прирост сумматора, снижение запаса источника или прирост запаса приёмника." />
+                              <TextBlock Grid.Column="1" Text="{Binding ExpectedRowText}" FontFamily="Bahnschrift, Segoe UI" FontSize="12.5" FontWeight="SemiBold"
+                                         Foreground="{Binding ExpectedRowBrush}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                            </Grid>
+                            <Grid ColumnDefinitions="*,Auto">
+                              <TextBlock Text="Масса − Δ" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"
+                                         ToolTip.Tip="Масса стороны минус ожидаемое изменение тега. Близко к нулю — тег подтверждает массу стороны." />
+                              <TextBlock Grid.Column="1" Text="{Binding MassMinusRowText}" FontFamily="Bahnschrift, Segoe UI" FontSize="12.5" FontWeight="SemiBold"
+                                         Foreground="{Binding MassMinusRowBrush}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                            </Grid>
+                          </StackPanel>
+
+                          <!-- статус стороны -->
+                          <Border IsVisible="{Binding ShowStatusFooter}" Background="{Binding StatusBg}" BorderBrush="{Binding StatusBorder}" BorderThickness="1" CornerRadius="9"
+                                  Padding="9,7,9,8" Margin="0,9,0,0">
+                            <Grid ColumnDefinitions="Auto,*">
+                              <Border Width="19" Height="19" CornerRadius="10" Background="{Binding StatusFg}" VerticalAlignment="Top" Margin="0,1,0,0">
+                                <TextBlock Text="{Binding StatusGlyph}" Foreground="White" FontSize="10.5" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                              </Border>
+                              <StackPanel Grid.Column="1" Margin="7,0,0,0" Spacing="3">
+                                <TextBlock Text="{Binding StatusLabel}" FontSize="12" FontWeight="SemiBold" Foreground="{Binding StatusFg}" TextWrapping="Wrap" LineHeight="16" />
+                                <TextBlock Text="{Binding StatusDetail}" FontSize="11.5" Foreground="{StaticResource InkSoftBrush}" TextWrapping="Wrap" LineHeight="16" />
+                                <Button Classes="link" Content="Читать PI →" Click="ReadPi_Click" IsVisible="{Binding ShowReadLink}" HorizontalAlignment="Left"
+                                        Padding="0,2" MinHeight="22" Margin="0,1,0,0" FontSize="11.5" FontWeight="SemiBold" ToolTip.Tip="Прочитать значения этого тега на начало и конец операции" />
+                              </StackPanel>
+                            </Grid>
+                          </Border>
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+
+              <!-- ============ 6. Связанные теги и операции ============ -->
+              <TextBlock IsVisible="{Binding HasNoRelated}" Text="Связанных тегов и операций не найдено — теги операции больше нигде в смене не встречаются." FontSize="11.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="2,0,0,0" />
+              <StackPanel Spacing="7" IsVisible="{Binding HasRelated}">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                    <TextBlock Text="СВЯЗАННЫЕ ТЕГИ И ОПЕРАЦИИ" Classes="eyebrow" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding RelatedSummary}" Classes="caption" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <Button Grid.Column="1" Classes="link" Content="{Binding RelatedToggleText}" Click="ToggleRelated_Click" Padding="5,1" MinHeight="22" FontSize="11.5" VerticalAlignment="Center" />
+                </Grid>
+
+                <Border IsVisible="{Binding IsRelatedExpanded}" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" CornerRadius="11" Padding="9,8,8,8">
+                  <StackPanel Spacing="0">
+                    <!-- связанные теги -->
+                    <StackPanel IsVisible="{Binding HasRelatedTags}" Spacing="1">
+                      <TextBlock Text="{Binding RelatedTagsHeader}" Classes="eyebrow" FontSize="9.5" Foreground="{StaticResource MutedBrush}" Margin="2,1,0,3" LetterSpacing="0.6" />
+                      <ItemsControl ItemsSource="{Binding VisibleRelatedTags}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <StackPanel Spacing="0" />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <Border Padding="2,4" Background="Transparent" ToolTip.Tip="{Binding Tooltip}">
+                              <Grid ColumnDefinitions="Auto,*,Auto">
+                                <Ellipse Width="7" Height="7" Fill="{Binding SeriesBrush}" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                <StackPanel Grid.Column="1" Spacing="1">
+                                  <TextBlock Text="{Binding Tag}" Classes="mono" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" TextWrapping="Wrap" />
+                                  <TextBlock Text="{Binding Reason}" FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" LineHeight="15" />
+                                </StackPanel>
+                                <Border Grid.Column="2" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" CornerRadius="7" Padding="5,1"
+                                        VerticalAlignment="Top" Margin="6,1,0,0">
+                                  <TextBlock Text="{Binding DepthText}" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
+                                </Border>
+                              </Grid>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <Button Classes="link" Content="{Binding MoreTagsText}" IsVisible="{Binding HasMoreTags}" Click="MoreTags_Click" HorizontalAlignment="Left" Padding="6,3" MinHeight="24" FontSize="11.5" />
+                    </StackPanel>
+
+                    <!-- связанные операции -->
+                    <StackPanel IsVisible="{Binding HasRelatedOps}" Spacing="1" Margin="0,6,0,0">
+                      <TextBlock Text="{Binding RelatedOpsHeader}" Classes="eyebrow" FontSize="9.5" Foreground="{StaticResource MutedBrush}" Margin="2,1,0,3" LetterSpacing="0.6" />
+                      <ItemsControl ItemsSource="{Binding VisibleRelatedOps}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <StackPanel Spacing="0" />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <Button Classes="row-link" Click="RelatedOp_Click" ToolTip.Tip="{Binding Tooltip}">
+                              <Grid ColumnDefinitions="Auto,*,Auto">
+                                <Ellipse Width="7" Height="7" Fill="{Binding DotBrush}" VerticalAlignment="Top" Margin="0,5,7,0" />
+                                <StackPanel Grid.Column="1" Spacing="1">
+                                  <TextBlock Text="{Binding RouteText}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" TextWrapping="Wrap" LineHeight="16" />
+                                  <TextBlock Text="{Binding SharedText}" FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" LineHeight="15" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" Margin="7,1,0,0" VerticalAlignment="Top">
+                                  <TextBlock Text="{Binding TimeText}" FontFamily="Bahnschrift, Segoe UI" FontSize="11" Foreground="{StaticResource InkSoftBrush}" VerticalAlignment="Center" />
+                                  <PathIcon Data="{StaticResource IconChevronRight}" Width="11" Height="11" Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center" />
+                                </StackPanel>
+                              </Grid>
+                            </Button>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <Button Classes="link" Content="{Binding MoreOpsText}" IsVisible="{Binding HasMoreOps}" Click="MoreOps_Click" HorizontalAlignment="Left" Padding="6,3" MinHeight="24" FontSize="11.5" />
+                    </StackPanel>
+
+                    <Border Height="1" Background="{StaticResource BorderBrush2}" Margin="2,7,3,7" />
+                    <WrapPanel Orientation="Horizontal">
+                      <Button Classes="toolbar" Click="ShowInOperations_Click" Padding="9,5" MinHeight="28" FontSize="11.5" Margin="0,0,6,4"
+                              ToolTip.Tip="Открыть выбранную операцию в таблице «Операции»">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <PathIcon Data="{StaticResource IconList}" Width="12" Height="12" VerticalAlignment="Center" />
+                          <TextBlock Text="Показать в операциях" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                      <Button Classes="toolbar" Click="RelatedTrend_Click" IsEnabled="{Binding CanRelatedTrend}" Padding="9,5" MinHeight="28" FontSize="11.5" Margin="0,0,6,4"
+                              ToolTip.Tip="{Binding RelatedTrendTooltip}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <PathIcon Data="{StaticResource IconChart}" Width="12" Height="12" VerticalAlignment="Center" />
+                          <TextBlock Text="Связанные в тренд" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                    </WrapPanel>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+
+              <!-- ============ 7. Аудит ============ -->
+              <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" CornerRadius="11" Padding="12,10,11,11">
+                <StackPanel Spacing="7">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                      <TextBlock Text="АУДИТ" Classes="eyebrow" VerticalAlignment="Center" />
+                      <Border IsVisible="{Binding HasAuditCount}" Background="{StaticResource SurfaceMutedBrush}" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding AuditCountText}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource InkSoftBrush}" />
+                      </Border>
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="toolbar" Click="AuditAction_Click" IsEnabled="{Binding CanRefreshAudit}" Content="{Binding AuditActionText}"
+                            ToolTip.Tip="{Binding AuditActionTooltip}" Padding="9,4" MinHeight="26" FontSize="11.5" VerticalAlignment="Center" />
+                  </Grid>
+
+                  <TextBlock IsVisible="{Binding IsAuditIdle}" Text="Журнал изменений I-OMS по операции: кто, когда и что менял. Загрузите его, чтобы проверить ручной ввод и закрытие, а также включить в отчёт .md."
+                             FontSize="11.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" LineHeight="16.5" />
+
+                  <StackPanel IsVisible="{Binding IsAuditLoading}" Spacing="5">
+                    <TextBlock Text="Загружаю журнал аудита…" FontSize="11.5" Foreground="{StaticResource InkSoftBrush}" />
+                    <ProgressBar IsIndeterminate="True" Height="3" Foreground="{StaticResource AccentBrush}" />
+                  </StackPanel>
+
+                  <Border IsVisible="{Binding HasAuditError}" Background="{StaticResource WarningSoftBrush}" BorderBrush="{StaticResource WarningBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="9,7,9,8">
+                    <StackPanel Spacing="3">
+                      <Grid ColumnDefinitions="Auto,*">
+                        <TextBlock Text="!" FontSize="12" FontWeight="Bold" Foreground="{StaticResource WarningBrush}" Margin="0,0,6,0" />
+                        <TextBlock Grid.Column="1" Text="Аудит недоступен" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" />
+                      </Grid>
+                      <TextBlock Text="{Binding AuditErrorText}" FontSize="11.5" Foreground="{StaticResource InkSoftBrush}" TextWrapping="Wrap" LineHeight="16" />
+                    </StackPanel>
+                  </Border>
+
+                  <TextBlock IsVisible="{Binding IsAuditEmpty}" Text="Событий аудита по операции не найдено." FontSize="11.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,1" />
+
+                  <ItemsControl IsVisible="{Binding HasAuditItems}" ItemsSource="{Binding AuditItems}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <StackPanel Spacing="0" />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,4">
+                          <Grid ColumnDefinitions="Auto,*" ToolTip.Tip="{Binding Tooltip}">
+                            <Ellipse Width="7" Height="7" Fill="{Binding DotBrush}" VerticalAlignment="Top" Margin="1,5,8,0" />
+                            <StackPanel Grid.Column="1" Spacing="3">
+                              <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="{Binding ActionText}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" TextWrapping="Wrap" VerticalAlignment="Center" LineHeight="16" />
+                                <TextBlock Grid.Column="1" Text="{Binding TimeText}" Classes="mono" FontSize="10.5" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                              </Grid>
+                              <TextBlock Text="{Binding PersonText}" FontSize="11" Foreground="{StaticResource InkSoftBrush}" TextWrapping="Wrap" LineHeight="15" />
+                              <TextBlock Text="{Binding ObjectText}" Classes="mono" FontSize="10.5" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                              <Border IsVisible="{Binding HasChangeset}" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="1" CornerRadius="6" Padding="7,4" Margin="0,1,0,0">
+                                <TextBlock Text="{Binding Changeset}" FontSize="11" Foreground="{StaticResource InkSoftBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                              </Border>
+                            </StackPanel>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+
+                  <TextBlock IsVisible="{Binding HasAuditReportHint}" Text="✓ Аудит загружен и будет включён в копию разбора и отчёт .md." FontSize="11" Foreground="{StaticResource SuccessBrush}" TextWrapping="Wrap" LineHeight="15" />
+                </StackPanel>
+              </Border>
+
+              <TextBlock Text="Разбор не заменяет решение: проверяйте первоисточники — тренд, аудит I-OMS и показания приборов." FontSize="10.5" Foreground="{StaticResource FaintBrush}" TextWrapping="Wrap" TextAlignment="Center" Margin="6,0,6,0" />
+            </StackPanel>
+          </Grid>
+        </ScrollViewer>
+
+        <!-- всплывающее подтверждение действий (скопировано / сохранено) -->
+        <Border IsVisible="{Binding IsNoticeVisible}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12,10,12,10"
+                Background="#14212B" CornerRadius="9" Padding="12,7" BoxShadow="0 3 10 0 #33000000" IsHitTestVisible="False">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="✓" FontSize="11.5" FontWeight="Bold" Foreground="#7FE3DF" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding NoticeText}" FontSize="11.5" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center" />
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- ===================================================== закреплённая нижняя панель действий -->
+      <Border Grid.Row="3" IsVisible="{Binding ShowContent}" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,1,0,0" Padding="13,9,13,8">
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="*,Auto,Auto">
+            <Button Classes="primary" Click="ReadPi_Click" IsEnabled="{Binding CanReadPi}" ToolTip.Tip="{Binding ReadPiTooltip}"
+                    MinHeight="34" Padding="11,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <PathIcon Data="{StaticResource IconRefresh}" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding ReadPiButtonText}" VerticalAlignment="Center" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </Button>
+            <Button Grid.Column="1" Classes="secondary" Click="Trend_Click" IsEnabled="{Binding CanTrend}" ToolTip.Tip="{Binding TrendTooltip}"
+                    MinHeight="34" Padding="10,6" Margin="6,0,0,0">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <PathIcon Data="{StaticResource IconChart}" Width="13" Height="13" VerticalAlignment="Center" />
+                <TextBlock Text="Тренд" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Grid.Column="2" Classes="secondary" Click="RelatedTrend_Click" IsEnabled="{Binding CanRelatedTrend}" ToolTip.Tip="{Binding RelatedTrendTooltip}"
+                    MinHeight="34" Padding="10,6" Margin="6,0,0,0">
+              <TextBlock Text="+ связанные" VerticalAlignment="Center" />
+            </Button>
+          </Grid>
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+            <Button Classes="footer-link" Click="CopyReport_Click" HorizontalAlignment="Left" ToolTip.Tip="Скопировать разбор операции в буфер обмена (Markdown) для вставки в заявку">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <PathIcon Data="{StaticResource IconCopy}" Width="12" Height="12" VerticalAlignment="Center" />
+                <TextBlock Text="Копировать разбор" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Grid.Column="2" Classes="footer-link" Click="SaveReport_Click" HorizontalAlignment="Right" ToolTip.Tip="Сохранить разбор в файл Markdown (.md). Загруженный аудит включается в отчёт.">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <PathIcon Data="{StaticResource IconFile}" Width="12" Height="12" VerticalAlignment="Center" />
+                <TextBlock Text="Отчёт .md…" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Grid.Column="3" Classes="footer-link" Click="ExportCsv_Click" HorizontalAlignment="Right" Margin="4,0,0,0" ToolTip.Tip="Сохранить одну операцию в CSV (формат выгрузки I-OMS: ; и десятичная запятая, UTF-8 BOM)">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <PathIcon Data="{StaticResource IconDownload}" Width="12" Height="12" VerticalAlignment="Center" />
+                <TextBlock Text="CSV операции" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Border>
+</UserControl>

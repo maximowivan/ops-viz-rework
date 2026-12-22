@@ -40,26 +40,41 @@ public static class AppDiagnostics
             var cs = settings.ResolveConnectionString();
             sb.AppendLine("  Строка подключения: " + DescribeConnection(cs));
             sb.AppendLine("  sql.txt: " + (File.Exists(Path.Combine(AppPaths.DataDirectory, "sql.txt")) ? "есть (перекрывает настройки)" : "нет"));
-            try
+            // Диагностика не должна висеть минуту в закрытом контуре: ограничиваем
+            // время установления соединения и проверяем оба провайдера параллельно.
+            // Сохранённая строка подключения при этом не меняется.
+            var probeCs = WithProbeTimeout(cs, 4);
+            var sqlTask = Task.Run(() =>
             {
-                SqlTransferLoader.TestConnection(cs);
-                sb.AppendLine("  SqlClient: OK");
-                try { sb.AppendLine("  Версия сервера: " + SqlTransferLoader.QueryServerVersion(cs).Replace(Environment.NewLine, " ").Trim()); }
-                catch { /* не критично */ }
-            }
-            catch (Exception ex)
+                var text = new StringBuilder();
+                try
+                {
+                    SqlTransferLoader.TestConnection(probeCs);
+                    text.AppendLine("  SqlClient: OK");
+                    try { text.AppendLine("  Версия сервера: " + SqlTransferLoader.QueryServerVersion(probeCs).Replace(Environment.NewLine, " ").Trim()); }
+                    catch { /* не критично */ }
+                }
+                catch (Exception ex)
+                {
+                    text.AppendLine("  SqlClient: ОШИБКА — " + Flatten(ex));
+                }
+                return text.ToString();
+            });
+            var oleTask = Task.Run(() =>
             {
-                sb.AppendLine("  SqlClient: ОШИБКА — " + Flatten(ex));
-            }
-            try
-            {
-                SqlTransferLoader.TestOleDbConnection(cs);
-                sb.AppendLine("  OLE DB (SQLOLEDB): OK");
-            }
-            catch (Exception ex)
-            {
-                sb.AppendLine("  OLE DB (SQLOLEDB): ОШИБКА — " + Flatten(ex));
-            }
+                try
+                {
+                    SqlTransferLoader.TestOleDbConnection(probeCs);
+                    return "  OLE DB (SQLOLEDB): OK" + Environment.NewLine;
+                }
+                catch (Exception ex)
+                {
+                    return "  OLE DB (SQLOLEDB): ОШИБКА — " + Flatten(ex) + Environment.NewLine;
+                }
+            });
+            Task.WaitAll(sqlTask, oleTask);
+            sb.Append(sqlTask.Result);
+            sb.Append(oleTask.Result);
         }
         catch (Exception ex)
         {
@@ -113,6 +128,15 @@ public static class AppDiagnostics
         return string.Join("; ", parts);
     }
 
+    /// <summary>Копия строки для диагностической пробы с коротким Connect Timeout (если он не задан явно).</summary>
+    private static string WithProbeTimeout(string cs, int seconds)
+    {
+        if (cs.Contains("Connect Timeout", StringComparison.OrdinalIgnoreCase) ||
+            cs.Contains("Connection Timeout", StringComparison.OrdinalIgnoreCase))
+            return cs;
+        return cs.TrimEnd(';') + ";Connect Timeout=" + seconds;
+    }
+
     private static string Flatten(Exception ex)
     {
         var parts = new List<string>();
@@ -121,4 +145,3 @@ public static class AppDiagnostics
         return string.Join(" -> ", parts);
     }
 }
-

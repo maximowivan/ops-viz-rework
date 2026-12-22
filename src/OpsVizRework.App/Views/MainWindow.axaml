@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="OpsVizRework.Views.MainWindow"
         Title="OpsViz Rework — разбор операций"
+        Icon="/Assets/app.ico"
         Width="1600" Height="980"
         MinWidth="1240" MinHeight="760"
         WindowStartupLocation="CenterScreen"
@@ -131,11 +132,11 @@
     <Border Grid.Row="3" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,1,0,0" Padding="18,0">
       <Grid ColumnDefinitions="Auto,*,Auto">
         <Ellipse x:Name="StatusDot" Width="6" Height="6" Fill="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,7,0" />
-        <TextBlock Grid.Column="1" x:Name="StatusLabel" Classes="caption" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Column="1" x:Name="StatusLabel" Classes="caption" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                   Text="{Binding StatusText}" />
         <TextBlock Grid.Column="2" Classes="caption" VerticalAlignment="Center" Foreground="{StaticResource FaintBrush}"
                    Text="F5 — из базы   ·   Ctrl+O — файл   ·   Ctrl+F — поиск   ·   F1 — справка" />
       </Grid>
     </Border>
   </Grid>
 </Window>
-

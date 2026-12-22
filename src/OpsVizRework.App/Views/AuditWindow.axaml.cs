@@ -64,7 +64,7 @@ public partial class AuditWindow : Window
                 UserName = e.UserName,
                 ObjectId = e.ObjectId,
                 Changeset = e.Changeset,
-                TransferId = e.TransferId,
+                TransferId = e.TransferId ?? "",
                 ActionTime = e.ActionTime
             };
         }).ToList();
@@ -129,4 +129,3 @@ public partial class AuditWindow : Window
 
     private static string Clean(string? value) => (value ?? "").Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ');
 }
-
