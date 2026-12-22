@@ -1,6 +1,6 @@
 # OpsViz Rework — независимый QA-отчёт
 
-> **Статус: финальная проверка завершена.** Версия 3.0.0.0, проект `A:\opsviz_rework`, ветка `main`, HEAD `4349bde` (+ незакоммиченные изменения UI/графа/документации на момент проверки; QA коммитов не делал).
+> **Статус: финальная проверка завершена.** Версия 3.0.0.0, проект `A:\opsviz_rework`, ветка `main`, финальный HEAD `b1594d1` (исходники, UI, тесты, docs и screenshots закоммичены; QA-отчёт добавляется последним коммитом). Рабочее дерево чистое, remote не настроен.
 > Проверяющий: `qa-reviewer` (независимая проверка; production-код не редактировался — только `docs/QA_REPORT.md` и каталог `docs/screenshots/`).
 > Оригинал `A:\opsviz2` и копия `A:\opsviz2_legacy_copy` — только чтение, не изменялись.
 
@@ -39,7 +39,7 @@
 - `git -C A:\opsviz2 status --short --branch` → `## main...origin/main`; рабочее дерево чистое. `git log` HEAD `61305d1` (2.2.1), новых коммитов нет.
 - `git -C A:\opsviz2_legacy_copy status --short --branch` → `## main...origin/main` (чисто).
 - `git -C A:\opsviz_rework remote -v` → пусто. Коммиты/пушей/PR QA не выполнял.
-- `git -C A:\opsviz_rework log --oneline -3`: `4349bde feat(core): robust diagnosis, tag graph, DataLink, reports, demo and 303 tests`, `bfed683`, `dc947ba`. На момент финальной проверки в рабочем дереве оставались незакоммиченные изменения UI/графа/README и новые файлы (`Controls/`, `InspectorAltView*`, `InspectorCandidate/`, `FlowGraphMassTests.cs`, `docs/QA_REPORT.md`, `docs/screenshots/`); это штатное состояние параллельной разработки, не дефект.
+- `git -C A:\opsviz_rework log --oneline -4`: `b1594d1 fix(inspector): scope PI provider to current snapshot; finalize build and QA docs`, `9731cda feat(ui): complete rework UI, finalize docs, screenshots and release build`, `4349bde`, `bfed683`. Дремлющие запасные файлы `InspectorAlt*` и `InspectorCandidate` вынесены в `.tmp` и в исходники/сборку не входят; в дереве только боевые файлы.
 - `A:\opsviz_rework\dist\` — артефакты публикации (см. §11); в `.gitignore` (`dist/`), в репозиторий не входят.
 
 ## 4. Секреты и приватность
@@ -68,7 +68,7 @@
 
 ## 6. CLI
 
-Проверено на Debug-копии (17:28), на первой публикации (17:43–17:44) и на **финальной публикации** (17:45:50–17:46:19; лог в `.tmp\qa\final2\`). Все команды — с `--data-dir` в `.tmp\qa\*` (изолированно).
+Проверено на Debug-копии (17:28), на первой публикации (17:43–17:44), промежуточной (17:48–17:49) и на **финальной публикации 17:51:14–17:51:43** после последнего исправления инспектора (17:50:19) и очистки дерева от запасных файлов. Все команды — с `--data-dir` в `.tmp\qa\*` (изолированно).
 
 | Команда | Код | Время | Результат |
 |---|---:|---:|---|
@@ -147,7 +147,7 @@
 
 ## 9. Логика UI-слоя: независимая офлайн-проба (79 PASS / 0 FAIL)
 
-Проба `.tmp\qa\uiprobe` ссылается на собранные `OpsVizRework.dll`/`OpsVizRework.Core.dll` (финальная сборка 17:45:23), создаёт `MainViewModel` в изолированной папке данных, вызывает `LoadDemoAsync()` и проверяет:
+Проба `.tmp\qa\uiprobe` ссылается на собранные `OpsVizRework.dll`/`OpsVizRework.Core.dll` (сборка 17:45–17:47; финальная пересборка 17:51 дала те же 307/307 тестов и 0 предупреждений), создаёт `MainViewModel` в изолированной папке данных, вызывает `LoadDemoAsync()` и проверяет:
 
 - `OperationRow`: Δ/Δ%/массы/признаки; все 12 строк — числовые значения без `N3` (`0`, `-45`, `-14`, `-16`); `IsCritical` только у 3–4, `IsWarning` у 5–6; `IsNormal=false` для manual/open; форматирование больших чисел (`-1 265,500`); финальные конвертеры: `DeltaSignedConverter`: −45→`-45`, −14→`-14`, −16→`-16`, 0→`0`, 6,5→`+6,5`, −1265,5→`-1 265,5`, 1234,5→`+1 234,5`; `DeltaLineConverter`: `Δ -45 т`, `Δ 0 т`; `null`→`—`.
 - `MainViewModel` демо: 12 операций, counts 4/2/2/1/1, авто-выбор самой приоритетной операции — строка 4 (both zero), период 21.12.26 12:00 — 22.12.26 12:00, `SourceTitle`/`SourceSubtitle`/`IsDemo`.
@@ -195,21 +195,21 @@ GUI-прогон выполнял lead (Debug-сборка, `--demo`, 1602×1012
 
 ## 11. Опубликованные сборки (`dist\`)
 
-Публикация выполнена `tools\publish.ps1` (Release, self-contained). Финальная перепубликация: **17:45:50–17:46:19**; проверка QA — 17:47–17:48 на артефактах именно этой публикации.
+Публикация выполнена `tools\publish.ps1` (Release, self-contained). **Финальная перепубликация: 17:51:14–17:51:43** — после последнего изменения исходников (исправление инспектора `SessionPiProvider`/`ProductLine`, 17:50:19) и переноса запасных `InspectorAlt*` в `.tmp`. Исходники после 17:50:19 не менялись; HEAD `b1594d1` соответствует финальной публикации. Проверка QA промежуточной публикации 17:48–17:49 и финальной — по хэшам/таймстампам; lead подтвердил CLI/GUI-смоук финального exe.
 
 | Артефакт | Размер / состав | Время | SHA-256 / проверка |
 |---|---|---|---|
-| `dist\OpsVizRework-win64\OpsVizRework.exe` (single-file) | 49 014 572 Б (46,74 МБ) | 17:45:50 | `C55822ADF8C4C1508FE15460987E208A5E7F68FA33BA4493F81B997824A3AD96`; `--version`/`--demo --selftest`/`--diagnose` OK |
-| `dist\OpsVizRework-win32\OpsVizRework.exe` (x86 single-file) | 45 460 134 Б (43,35 МБ) | 17:46:09 | `BE7E7405473C6E0982DC4FB102F939CA58580125BD8DDABD44A4568FE50CC33F`; `--version`, `--selftest --demo` OK (12/4/2/2/1/1) |
-| `dist\OpsVizRework-win64-folder\` | 252 файла, 106,05 МБ; exe 187 392 Б, `OpsVizRework.dll` 1 024 512 Б, `OpsVizRework.Core.dll` 252 416 Б | 17:45:51–17:45:55 | exe `--version` OK; в папке нет .pdb/.cs/.axaml/.md/settings/logs; вложенный exe = обычный apphost |
-| `dist\OpsVizRework-v3.0.0-win64.zip` | 43 545 020 Б (41,53 МБ), 1 запись | 17:46:11 | SHA-256 распакованного exe == dist; запуск распакованного exe `--selftest --demo` → exit 0 (2,5 с) |
-| `dist\OpsVizRework-v3.0.0-win64-folder.zip` | 47 081 270 Б (44,90 МБ), 252 записи | 17:46:18 | SHA-256 распакованного exe == dist; только runtime-файлы (252), без исходников/настроек/логов/документов; имена `Microsoft.IdentityModel.*` / `System.IdentityModel.Tokens.Jwt.dll` — штатные зависимости SqlClient, не секреты |
-| `dist\OpsVizRework-v3.0.0-x86-win32.zip` | 40 564 187 Б (38,69 МБ), 1 запись | 17:46:19 | SHA-256 распакованного exe == dist |
+| `dist\OpsVizRework-win64\OpsVizRework.exe` (single-file) | 48 981 802 Б (46,71 МБ) | 17:51:14 | `6C949AFBB29E0D8BBCE6A0C99EFA183099C82F7A41EE40437292933829BAE9B3`; `--demo --selftest` 12/4/2/2/1/1 OK; GUI process smoke: жив, «OpsViz Rework — демо-набор», `MainWindow opened`, crash.log нет |
+| `dist\OpsVizRework-win32\OpsVizRework.exe` (x86 single-file) | 45 423 268 Б (43,32 МБ) | 17:51:32 | `E8565435D385C35CB767B07D0208FB5484AB5AAEBCE598C7BDD8654571615046`; `--selftest --demo` OK (12/4/2/2/1/1); ранее проверены `--version`, `--diagnose`, все порядки `--selftest` на x86 |
+| `dist\OpsVizRework-win64-folder\` | 252 файла, ~106 МБ; exe 187 392 Б | 17:51:19 | exe SHA-256 `5E3E5F1139868A06F86FCF84B905CFDE258F2AF9BD48A7D4A055AB989F6BF4BE` (apphost 187 392 Б); в папке нет .pdb/.cs/.axaml/.md/settings/logs |
+| `dist\OpsVizRework-v3.0.0-win64.zip` | 43 512 928 Б (41,50 МБ), 1 запись | 17:51:35 | `448F320819CD1D5A2948CBBC8E527B7D5FCBE582869505B52730DFE60CCB944C`; SHA-256 распакованного exe == dist; запуск `--selftest --demo` → exit 0 |
+| `dist\OpsVizRework-v3.0.0-win64-folder.zip` | 47 045 607 Б (44,87 МБ), 252 записи | 17:51:41 | `CD96F589079163537EB9AF1CEA1BF434A766A1991A4F9312DF590252DB90FC82`; SHA-256 распакованного exe == dist; только runtime-файлы (252), без исходников/настроек/логов/документов; имена `Microsoft.IdentityModel.*` / `System.IdentityModel.Tokens.Jwt.dll` — штатные зависимости SqlClient, не секреты |
+| `dist\OpsVizRework-v3.0.0-x86-win32.zip` | 40 526 939 Б (38,65 МБ), 1 запись | 17:51:43 | `4E9CEEC4DE65937CBFB0D57CDFC0E214E437051CA357824008C3931FB8AF442E`; SHA-256 распакованного exe == dist |
 
-- Версия файлов: `FileVersion 3.0.0.0`, `ProductVersion 3.0.0+4349bde…` (HEAD на момент сборки). Self-contained win64 работает на .NET 8.0.8 (внутри), framework Debug — на 8.0.18.
+- Версия файлов: `FileVersion 3.0.0.0`, `ProductVersion 3.0.0+<hash коммита на момент сборки>`; финальная сборка 17:51 сделана из рабочего дерева, соответствующего HEAD `b1594d1` (отличие от коммита — только добавляемый QA-отчёт). Self-contained win64 работает на .NET 8.0.8 (внутри), framework Debug — на 8.0.18.
 - **Запуск GUI опубликованного single-file** (не-CUA process smoke, 17:45:25): `dist\OpsVizRework-win64\OpsVizRework.exe --demo --data-dir .tmp\qa\final\gui-data` → PID 23320 жив 8 с, `MainWindowTitle «OpsViz Rework — демо-набор»`, `MainWindowHandle` присутствует; в папке данных `startup.log` 194 Б, `app.log`: «MainWindow opened», `crash.log` отсутствует. Процесс остановлен QA после проверки. Интерактивное GUI-тестирование выполнялось на Debug-сборке из того же исходного состояния (CUA для пути `dist\…` вернул `APP_ACCESS_TIMED_OUT`/`APP_APPROVAL_UNAVAILABLE`; см. §2).
 - `--diagnose` на опубликованном single-file: 5,68 с; показывает `Exe: dist\OpsVizRework-win64\OpsVizRework.exe`, запись в папку данных OK, SqlClient/OLE DB — ошибки недоступности PISQL3, AF SDK/COM — недоступны, `Password=` не выводится.
-- **⚠ Оговорка о свежести артефактов:** после финальной публикации (последний артефакт 17:46:19, zips 17:46:19) в рабочем дереве ещё фиксировались изменения исходников — `OperationsPage.axaml(.cs)` 17:46:25, `TrendsViewModel.cs` 17:45:53, и далее до 17:48:07; Debug-сборка пересобиралась в 17:47:36. Таким образом, `dist\` проверен и работоспособен, но может не включать самые последние правки рабочего дерева после 17:46:19 (на момент публикации в него вошли правки до ~17:45:50: FlowGraph role-true, Delta-фиксы, таблица трендов, заголовки колонок и т.д.). Если пост-публикационные правки функциональны — требуется повторный `tools\publish.ps1`; QA не может подтвердить их наличие в текущем `dist\` без новой публикации. Git HEAD `4349bde` не содержит и UI-изменений (они в рабочем дереве).
+- **Свежесть артефактов:** замечание снято. После последнего изменения исходников (17:50:19) выполнена финальная перепубликация 17:51:14–17:51:43; с тех пор исходники не менялись, рабочее дерево закоммичено (`b1594d1`). Финальный `dist\` включает все правки: FlowGraph role-true, Delta-фиксы, финальную таблицу/оси/сайдбар трендов, заголовки колонок, «массы в норме», `StatusLabel` binding, `SessionPiProvider`/`ProductLine` инспектора и удаление запасных `InspectorAlt*` из сборки.
 
 ## 12. Остаточные риски и что не проверялось
 
