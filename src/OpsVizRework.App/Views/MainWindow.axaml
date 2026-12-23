@@ -10,24 +10,9 @@
   <Grid RowDefinitions="58,Auto,*,28">
     <!-- Шапка -->
     <Border Grid.Row="0" Background="{StaticResource HeaderBgBrush}">
-      <Grid ColumnDefinitions="Auto,*,Auto" Margin="18,0">
-        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="11" VerticalAlignment="Center">
-          <Border Width="34" Height="34" CornerRadius="9" Background="{StaticResource AccentBrush}">
-            <PathIcon Data="{StaticResource IconFlow}" Width="19" Height="19" Foreground="White"
-                      HorizontalAlignment="Center" VerticalAlignment="Center" />
-          </Border>
-          <StackPanel VerticalAlignment="Center">
-            <StackPanel Orientation="Horizontal" Spacing="7">
-              <TextBlock Text="OpsViz" FontSize="18" FontWeight="Bold" Foreground="{StaticResource HeaderTextBrush}" VerticalAlignment="Center" />
-              <Border Background="#1B4055" CornerRadius="4" Padding="5,2" VerticalAlignment="Center">
-                <TextBlock Text="REWORK" FontSize="9" FontWeight="Bold" LetterSpacing="1.1" Foreground="#7FE3DF" />
-              </Border>
-            </StackPanel>
-            <TextBlock Text="разбор операций и трендов" FontSize="10" Foreground="{StaticResource HeaderMutedBrush}" Margin="0,-2,0,0" />
-          </StackPanel>
-        </StackPanel>
-
-        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
+      <!-- Логотип и название в шапке убраны: навигация по центру, справа — статус и настройки. -->
+      <Grid Margin="18,0">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
           <Button x:Name="NavOverview" Classes="nav-tab" Click="NavOverview_Click" ToolTip.Tip="Сводка за выбранный период и очередь операций для разбора">
             <StackPanel Orientation="Horizontal" Spacing="7">
               <PathIcon Data="{StaticResource IconDashboard}" Width="15" Height="15" />
@@ -54,7 +39,7 @@
           </Button>
         </StackPanel>
 
-        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="8">
           <Border x:Name="DemoBadge" IsVisible="False" Background="#4B3510" CornerRadius="11" Padding="9,4" VerticalAlignment="Center"
                   ToolTip.Tip="Демо-набор: операции и значения PI синтетические, не данные предприятия">
             <TextBlock Text="ДЕМО-ДАННЫЕ" FontSize="10" FontWeight="Bold" LetterSpacing="0.7" Foreground="#FFD37A" />

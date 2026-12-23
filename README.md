@@ -5,7 +5,7 @@
 «выбранный период → проблемные операции → разбор операции с доказательствами → тренд → отчёт».
 
 Репозиторий: [maximowivan/ops-viz-rework](https://github.com/maximowivan/ops-viz-rework).
-Релиз: [v3.0.0](https://github.com/maximowivan/ops-viz-rework/releases/tag/v3.0.0)
+Релиз: [v3.0.1](https://github.com/maximowivan/ops-viz-rework/releases/tag/v3.0.1)
 (portable-сборки приложены к релизу; локальная рабочая копия — `A:\opsviz_rework`).
 Оригинал `A:\opsviz2` не изменялся; полная копия исходного состояния —
 `A:\opsviz2_legacy_copy`. См. [ANALYSIS.md](docs/ANALYSIS.md) и [PLAN.md](docs/PLAN.md).
@@ -17,7 +17,7 @@
 - `dist\OpsVizRework-win64\OpsVizRework.exe` — один файл, self-contained win-x64;
 - `dist\OpsVizRework-win64-folder\OpsVizRework.exe` — папка (запасной вариант, если антивирус блокирует single-file);
 - `dist\OpsVizRework-win32\OpsVizRework.exe` — x86-сборка (если нужен 32-битный PI SDK COM);
-- `dist\OpsVizRework-v3.0.0-*.zip` — архивы для флешки.
+- `dist\OpsVizRework-v3.0.1-*.zip` — архивы для флешки.
 
 Запуск демо-набора прямо из проводника или командной строки:
 
@@ -214,5 +214,5 @@ Server и PI Collective, реальные значения/времена арх
 Внутренний инструмент. В репозитории нет паролей/токенов; строка подключения по умолчанию
 использует Windows-авторизацию. Демо-данные и отчёты по ним синтетические. Исходники
 опубликованы в [maximowivan/ops-viz-rework](https://github.com/maximowivan/ops-viz-rework),
-сборки — в релизе [v3.0.0](https://github.com/maximowivan/ops-viz-rework/releases/tag/v3.0.0)
+сборки — в релизе [v3.0.1](https://github.com/maximowivan/ops-viz-rework/releases/tag/v3.0.1)
 (папка `dist\` в git не входит и собрана локально из этого же коммита).
