@@ -115,11 +115,10 @@
   <Grid RowDefinitions="Auto,Auto,*" RowSpacing="10">
     <!-- Шапка: заголовок, счётчик, поиск, продукт -->
     <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12">
-      <StackPanel Spacing="1">
-        <TextBlock Text="ЖУРНАЛ ОПЕРАЦИЙ" Classes="eyebrow" Foreground="{StaticResource AccentBrush}" LetterSpacing="0.9" />
+      <StackPanel Spacing="0">
         <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-              <TextBlock Text="Операции периода" Classes="h1" FontSize="22" VerticalAlignment="Center" />
-          <Border x:Name="CounterBadgeBox" Classes="badge accent" VerticalAlignment="Center" Padding="9,3" ToolTip.Tip="Показано операций из общего числа за выбранный период">
+              <TextBlock Text="Операции периода" Classes="h1" FontSize="20" VerticalAlignment="Center" />
+          <Border x:Name="CounterBadgeBox" Classes="badge" VerticalAlignment="Center" Padding="8,2" ToolTip.Tip="Показано операций из общего числа за выбранный период">
             <TextBlock x:Name="CounterBadge" Text="0 из 0" FontSize="11.5" />
           </Border>
         </StackPanel>

@@ -2,13 +2,11 @@ using OpsVizRework.Core.Models;
 
 namespace OpsVizRework.Core.Graph;
 
-/// <summary>Тип объекта схемы, определённый эвристикой по названию.</summary>
+/// <summary>Тип объекта схемы. В базе I-OMS типов только два: tank и unit.</summary>
 public enum GraphObjectKind
 {
     Tank,
-    Unit,
-    Line,
-    Other
+    Unit
 }
 
 /// <summary>Подписи типов объектов для UI и легенды.</summary>
@@ -16,43 +14,31 @@ public static class GraphObjectKindExtensions
 {
     public static string Label(this GraphObjectKind kind) => kind switch
     {
-        GraphObjectKind.Tank => "Резервуар",
-        GraphObjectKind.Unit => "Установка",
-        GraphObjectKind.Line => "Линия",
-        _ => "Прочий объект"
+        GraphObjectKind.Tank => "Резервуар (tank)",
+        _ => "Установка (unit)"
     };
 
     /// <summary>Короткая буква для иконки на карточке узла.</summary>
     public static string Letter(this GraphObjectKind kind) => kind switch
     {
         GraphObjectKind.Tank => "Р",
-        GraphObjectKind.Unit => "У",
-        GraphObjectKind.Line => "Л",
-        _ => "О"
+        _ => "У"
     };
 }
 
 /// <summary>
-/// Эвристика типа объекта по названию: резервуар/РВС/ёмкость, установка/узел/ЭП/ГО,
-/// линия/виртуальная линия/трубопровод, иначе «объект». Регистр, «ё» и пунктуация
-/// не важны. Используется только для оформления схемы, не для аналитики.
+/// В I-OMS типов объектов только два: tank (резервуар) и unit (установка).
+/// Отдельного типа «линия» нет: виртуальные линии и трубопроводы в БД относятся к unit.
+/// Тип для оформления определяется по названию: если это резервуар/РВС/ёмкость/хранилище —
+/// tank, всё остальное — unit. Регистр, «ё» и пунктуация не важны; на аналитику не влияет.
 /// </summary>
 public static class GraphObjectKinds
 {
     public static GraphObjectKind Infer(string? name)
     {
-        if (string.IsNullOrWhiteSpace(name)) return GraphObjectKind.Other;
+        if (string.IsNullOrWhiteSpace(name)) return GraphObjectKind.Unit;
         var s = name.Trim().ToLowerInvariant().Replace('ё', 'е');
         var tokens = Tokenize(s);
-
-        // Линия — раньше резервуара/установки: «виртуальная линия 12» однозначно линия.
-        if (s.Contains("виртуальн", StringComparison.Ordinal) ||
-            s.Contains("лини", StringComparison.Ordinal) ||
-            s.Contains("трубопровод", StringComparison.Ordinal) ||
-            s.Contains("труб", StringComparison.Ordinal) ||
-            s.Contains("коллектор", StringComparison.Ordinal) ||
-            HasToken(tokens, "line", "pipeline", "pipe"))
-            return GraphObjectKind.Line;
 
         if (s.Contains("резервуар", StringComparison.Ordinal) ||
             s.Contains("емкост", StringComparison.Ordinal) ||
@@ -60,17 +46,7 @@ public static class GraphObjectKinds
             HasToken(tokens, "рвс", "рез", "бак", "tank"))
             return GraphObjectKind.Tank;
 
-        if (s.Contains("установ", StringComparison.Ordinal) ||
-            s.Contains("узел", StringComparison.Ordinal) ||
-            s.Contains("узл", StringComparison.Ordinal) ||
-            s.Contains("эстакад", StringComparison.Ordinal) ||
-            s.Contains("насосн", StringComparison.Ordinal) ||
-            s.Contains("компрессор", StringComparison.Ordinal) ||
-            s.Contains("печн", StringComparison.Ordinal) ||
-            HasToken(tokens, "эп", "го", "уст", "unit", "node"))
-            return GraphObjectKind.Unit;
-
-        return GraphObjectKind.Other;
+        return GraphObjectKind.Unit;
     }
 
     private static HashSet<string> Tokenize(string text)
@@ -143,7 +119,7 @@ public readonly record struct GraphRect(double X, double Y, double Width, double
 public sealed class FlowNode
 {
     public required string Name { get; init; }
-    public GraphObjectKind Kind { get; internal set; } = GraphObjectKind.Other;
+    public GraphObjectKind Kind { get; internal set; } = GraphObjectKind.Unit;
 
     /// <summary>Суммарная масса входящих операций по стороне приёмника (что реально принято по учёту).</summary>
     public double InMass { get; internal set; }

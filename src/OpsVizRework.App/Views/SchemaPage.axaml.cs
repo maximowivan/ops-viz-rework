@@ -921,7 +921,7 @@ public partial class SchemaPage : UserControl
 
         var kinds = _graph.Nodes.Select(n => n.Kind).Distinct().OrderBy(k => (int)k).ToList();
         if (kinds.Count > 0) LegendPanel.Children.Add(LegendSeparator());
-        if (kinds.Count > 0) LegendPanel.Children.Add(LegendItem(null, "тип объекта (по названию):", MutedBrush));
+        if (kinds.Count > 0) LegendPanel.Children.Add(LegendItem(null, "тип объекта:", MutedBrush));
         foreach (var kind in kinds)
         {
             var chip = new Border

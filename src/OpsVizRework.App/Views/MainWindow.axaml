@@ -9,7 +9,7 @@
         Background="{StaticResource AppBgBrush}">
   <Grid RowDefinitions="58,Auto,*,28">
     <!-- Шапка -->
-    <Border Grid.Row="0" Background="{StaticResource HeaderBgBrush}">
+    <Border Grid.Row="0" Background="{StaticResource HeaderBgBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,0,0,1">
       <!-- Логотип и название в шапке убраны: навигация по центру, справа — статус и настройки. -->
       <Grid Margin="18,0">
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
@@ -34,14 +34,14 @@
         </StackPanel>
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="8">
-          <Border x:Name="DemoBadge" IsVisible="False" Background="#4B3510" CornerRadius="11" Padding="9,4" VerticalAlignment="Center"
+          <Border x:Name="DemoBadge" IsVisible="False" Background="#FEF3C7" CornerRadius="3" Padding="8,3" VerticalAlignment="Center"
                   ToolTip.Tip="Демо-набор: операции и значения PI синтетические, не данные предприятия">
-            <TextBlock Text="ДЕМО-ДАННЫЕ" FontSize="10" FontWeight="Bold" LetterSpacing="0.7" Foreground="#FFD37A" />
+            <TextBlock Text="ДЕМО-ДАННЫЕ" FontSize="10" FontWeight="SemiBold" Foreground="#92400E" />
           </Border>
-          <Border Background="#153147" CornerRadius="14" Padding="10,5" VerticalAlignment="Center" MaxWidth="260">
+          <Border Background="#E5E7EB" CornerRadius="4" Padding="9,4" VerticalAlignment="Center" MaxWidth="260">
             <StackPanel Orientation="Horizontal" Spacing="6">
-              <Ellipse x:Name="SourceDot" Width="7" Height="7" Fill="#4ED6B8" VerticalAlignment="Center" />
-              <TextBlock x:Name="SourceLabel" Text="Нет данных" Foreground="#E6F0F6" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+              <Ellipse x:Name="SourceDot" Width="7" Height="7" Fill="#2B8A7A" VerticalAlignment="Center" />
+              <TextBlock x:Name="SourceLabel" Text="Нет данных" Foreground="#1F2937" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
                          TextTrimming="CharacterEllipsis" />
             </StackPanel>
           </Border>

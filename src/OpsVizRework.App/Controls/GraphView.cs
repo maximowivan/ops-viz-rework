@@ -104,18 +104,14 @@ public static class GraphPalette
 
     public static Color KindColor(GraphObjectKind kind) => kind switch
     {
-        GraphObjectKind.Tank => Color.Parse("#2563EB"),
-        GraphObjectKind.Unit => Color.Parse("#7C3AED"),
-        GraphObjectKind.Line => Color.Parse("#B45309"),
-        _ => Color.Parse("#526072")
+        GraphObjectKind.Tank => Color.Parse("#2B6C8F"),
+        _ => Color.Parse("#5B6B7C")
     };
 
     public static Color KindSoftColor(GraphObjectKind kind) => kind switch
     {
-        GraphObjectKind.Tank => Color.Parse("#E8F0FE"),
-        GraphObjectKind.Unit => Color.Parse("#F0EAFE"),
-        GraphObjectKind.Line => Color.Parse("#FFF1DC"),
-        _ => Color.Parse("#EEF2F6")
+        GraphObjectKind.Tank => Color.Parse("#E5F0F5"),
+        _ => Color.Parse("#ECF0F3")
     };
 
     public static IBrush KindBrush(GraphObjectKind kind) => new ImmutableSolidColorBrush(KindColor(kind));
@@ -124,10 +120,8 @@ public static class GraphPalette
     /// <summary>Насыщенная заливка карточки в режиме обзора (когда подписи не помещаются).</summary>
     public static Color KindDenseColor(GraphObjectKind kind) => kind switch
     {
-        GraphObjectKind.Tank => Color.Parse("#B9D2FB"),
-        GraphObjectKind.Unit => Color.Parse("#D6C8FC"),
-        GraphObjectKind.Line => Color.Parse("#F3D6A4"),
-        _ => Color.Parse("#D6DEE8")
+        GraphObjectKind.Tank => Color.Parse("#B7D3E2"),
+        _ => Color.Parse("#CBD3DB")
     };
 
     public static IBrush KindDenseBrush(GraphObjectKind kind) => new ImmutableSolidColorBrush(KindDenseColor(kind));
@@ -1157,7 +1151,7 @@ public sealed class GraphView : Control
     {
         if (Math.Abs(DensePenScale - _scale) < 1e-6) return;
         DensePenScale = _scale;
-        for (var i = 0; i < 4; i++)
+        for (var i = 0; i < 2; i++)
         {
             var kind = (GraphObjectKind)i;
             _densePens[i] = MakePen(GraphPalette.KindBrush(kind), Math.Max(1.0, 1.25 / _scale), false, true);

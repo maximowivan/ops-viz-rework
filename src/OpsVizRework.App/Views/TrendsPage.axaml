@@ -182,7 +182,7 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Border Width="344" Height="80" Background="{Binding RowBackground}" BorderBrush="{Binding RowBorderBrush}" BorderThickness="1" CornerRadius="9"
+                    <Border Width="344" Height="80" Background="{Binding RowBackground}" BorderBrush="{Binding RowBorderBrush}" BorderThickness="1" CornerRadius="4"
                             Padding="5,5,3,5" Margin="0,0,4,0">
                       <Grid ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="Auto,Auto">
                         <CheckBox Grid.Column="0" Grid.RowSpan="2" IsChecked="{Binding IsVisible, Mode=TwoWay}" VerticalAlignment="Top"
@@ -192,7 +192,7 @@
                           <TextBlock Text="{Binding Tag}" Classes="mono" FontWeight="SemiBold" Foreground="{Binding NameBrush}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
                                      ToolTip.Tip="{Binding TagToolTip}" FontSize="11" LineHeight="14.5" />
                           <StackPanel Orientation="Horizontal" Spacing="5">
-                            <Border Background="{Binding RoleBackground}" CornerRadius="6" Padding="5,1" VerticalAlignment="Center">
+                            <Border Background="{Binding RoleBackground}" CornerRadius="2" Padding="5,1" VerticalAlignment="Center">
                               <TextBlock Text="{Binding RoleLabel}" FontSize="9.5" FontWeight="SemiBold" Foreground="{Binding RoleForeground}" />
                             </Border>
                             <TextBlock Text="{Binding KindShort}" Classes="caption" FontSize="10" VerticalAlignment="Center" ToolTip.Tip="{Binding KindLabel}" />

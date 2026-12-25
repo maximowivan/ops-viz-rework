@@ -1,25 +1,25 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <!-- Палитра OpsViz Rework: тёмная шапка, светлый рабочий стол, бирюзовый акцент. -->
-  <SolidColorBrush x:Key="HeaderBgBrush" Color="#0C1B29" />
-  <SolidColorBrush x:Key="HeaderBg2Brush" Color="#163247" />
-  <SolidColorBrush x:Key="HeaderTextBrush" Color="#F1F7FB" />
-  <SolidColorBrush x:Key="HeaderMutedBrush" Color="#9AB0C1" />
-  <SolidColorBrush x:Key="AppBgBrush" Color="#F1F4F7" />
+  <!-- Палитра OpsViz Rework 3.2: спокойный светлый рабочий вид без тёмной шапки и теней. -->
+  <SolidColorBrush x:Key="HeaderBgBrush" Color="#F3F4F6" />
+  <SolidColorBrush x:Key="HeaderBg2Brush" Color="#E5E7EB" />
+  <SolidColorBrush x:Key="HeaderTextBrush" Color="#1F2937" />
+  <SolidColorBrush x:Key="HeaderMutedBrush" Color="#4B5563" />
+  <SolidColorBrush x:Key="AppBgBrush" Color="#F5F6F7" />
   <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
-  <SolidColorBrush x:Key="SurfaceAltBrush" Color="#F7F9FB" />
-  <SolidColorBrush x:Key="SurfaceMutedBrush" Color="#EEF2F6" />
-  <SolidColorBrush x:Key="BorderBrush2" Color="#E1E7ED" />
-  <SolidColorBrush x:Key="BorderSoftBrush" Color="#EDF1F5" />
-  <SolidColorBrush x:Key="BorderStrongBrush" Color="#CBD5DF" />
-  <SolidColorBrush x:Key="InkBrush" Color="#14212B" />
-  <SolidColorBrush x:Key="InkSoftBrush" Color="#35485A" />
-  <SolidColorBrush x:Key="MutedBrush" Color="#6B7A89" />
-  <SolidColorBrush x:Key="FaintBrush" Color="#9AA7B4" />
-  <SolidColorBrush x:Key="AccentBrush" Color="#0B8A8F" />
-  <SolidColorBrush x:Key="AccentDarkBrush" Color="#086F73" />
-  <SolidColorBrush x:Key="AccentSoftBrush" Color="#E2F4F4" />
-  <SolidColorBrush x:Key="AccentBorderBrush" Color="#B3E1E1" />
+  <SolidColorBrush x:Key="SurfaceAltBrush" Color="#F9FAFB" />
+  <SolidColorBrush x:Key="SurfaceMutedBrush" Color="#EEF0F2" />
+  <SolidColorBrush x:Key="BorderBrush2" Color="#DCE1E5" />
+  <SolidColorBrush x:Key="BorderSoftBrush" Color="#EEF1F3" />
+  <SolidColorBrush x:Key="BorderStrongBrush" Color="#C5CDD3" />
+  <SolidColorBrush x:Key="InkBrush" Color="#1F2933" />
+  <SolidColorBrush x:Key="InkSoftBrush" Color="#3E4C59" />
+  <SolidColorBrush x:Key="MutedBrush" Color="#64707D" />
+  <SolidColorBrush x:Key="FaintBrush" Color="#98A2AC" />
+  <SolidColorBrush x:Key="AccentBrush" Color="#2B6F77" />
+  <SolidColorBrush x:Key="AccentDarkBrush" Color="#225960" />
+  <SolidColorBrush x:Key="AccentSoftBrush" Color="#EAF1F2" />
+  <SolidColorBrush x:Key="AccentBorderBrush" Color="#BCD3D6" />
   <SolidColorBrush x:Key="DangerBrush" Color="#C93636" />
   <SolidColorBrush x:Key="DangerDarkBrush" Color="#A72525" />
   <SolidColorBrush x:Key="DangerSoftBrush" Color="#FDECEB" />
@@ -37,6 +37,5 @@
   <SolidColorBrush x:Key="GoldSoftBrush" Color="#FFF7E3" />
 
   <!-- Тени карточек -->
-  <BoxShadows x:Key="CardShadow">0 1 2 0 #0D1B2A0D, 0 1 4 0 #0D1B2A08</BoxShadows>
+  <BoxShadows x:Key="CardShadow">0 0 0 0 #00000000</BoxShadows>
 </ResourceDictionary>
-
