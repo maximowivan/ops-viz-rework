@@ -4,7 +4,7 @@
 
 ```text
 OpsVizRework.App (Avalonia 11.3 / .NET 8)
-  MainWindow ── MainViewModel ── страницы: Overview / Operations / Schema / Trends
+MainWindow ── MainViewModel ── страницы: Operations (стартовая) / Schema / Trends
        │                │                InspectorView
        │                ├── AppSettings / AppPaths (%AppData%\OpsVizRework)
        │                ├── PiReadingService (реальный PI или Demo-Pi)
@@ -111,6 +111,17 @@ OpsVizRework.Core
   значение и `Timestamp`; на рабочей машине ожидаемо недоступен в .NET 8 → откат на COM.
 - `PiTrend.Read`: равномерная сетка `pointsPerTag` (по умолчанию 120, включая концы),
   `RequestedAt` и фактический `Timestamp`; ошибка тега останавливает только его.
+- `PiTrend.ReadAll` + `PiReadingService.ReadTrendAllAsync`: **все архивные записи** тегов за
+  `[from, to]` через `IPiPointReader.ReadRange(tag, from, to)` — без сетки, лимита 120 точек
+  и прореживания; те же лимит 24 тега, прогресс/отмена/ошибки по тегам. Старый sampled-путь
+  сохранён для совместимости и модульных тестов.
+- `PiSdkComPiReader.ReadRange`: `PIData.RecordedValues(start, end, boundary)` через сырой
+  IDispatch (перебор 3/2/4 аргументов, VT_DATE/BSTR, boundary из Interop `PIBoundaryTypeConstants`
+  или кандидаты 1,2,0,3,4; коллекция PIValues — `IEnumerable`/`Count+Item`/IDispatch).
+  `AfSdkPiReader.ReadRange` — reflection `RecordedValues` (AFValues). `DemoPiArchive.ReadRange` —
+  минутная сетка + точки вокруг сброса (17:00:00/17:00:01), т.е. >120 записей за сутки.
+  Живой COM/AF `ReadRange` на машине разработки не проверялся; при отказе возвращается
+  `PiSeries.Error` с перечнем попыток (не тихий пустой успех).
 - `PiReadingService`: фабрика и чтения в `Task.Run` (COM создаётся и используется в одном
   фоновом потоке), отмена, прогресс, освобождение ридера, дедупликация ключей/тегов, лимит 24 тега.
 
@@ -145,11 +156,14 @@ OpsVizRework.Core
   `SelectedRow`, `Mark`, `Period`, `Settings`, `Pi`, `PiCache`, страницы/события/навигация.
   Тяжёлые операции — `Task.Run`; коллекции обновляются в UI-потоке. `OperationRow` кэширует
   отформатированные поля и обновляется при смене допуска/настроек.
-- `MainWindow` — тёмная шапка (бренд, вкладки, бейдж источника/ДЕМО, настройки/справка),
+- `MainWindow` — тёмная шапка (три вкладки по центру, бейдж источника/ДЕМО, настройки/справка;
+  логотип и название в шапке убраны в 3.0.1),
   панель периода и данных, контент страницы + инспектор 444 px, статус-бар. Страницы
   создаются один раз с `MainViewModel`; переключение — `PageChanged`.
-- `OverviewPage` — KPI + очередь; `OperationsPage` — таблица/отметки/экспорт;
-  `InspectorView` — карточка разбора; `TrendsPage` + `TrendChart` — график;
+- `OperationsPage` — стартовая вкладка: таблица/поиск/фильтры/отметки/экспорт (отдельная
+  страница «Обзор» удалена в 3.1.0 как дублирующая; общие конвертеры вынесены в
+  `ViewModels/PageConverters.cs`); `InspectorView` — карточка разбора;
+  `TrendsPage` + `TrendChart` — график и таблица;
 `SchemaPage` + `GraphView` + `Core/Graph` — схема.
 
 ### Схема и переход по цепочке
@@ -177,8 +191,18 @@ OpsVizRework.Core
 `TrendChart` — собственный контроль (`Control.Render`): расчёт nice-тиков, автомасштаб по
 видимым сериям для каждой оси/панели, отрисовка сетки, серий, окна операции, маркеров
 сброса, перекрестия и readout. Взаимодействие: wheel zoom к курсору, left-drag выделение →
-зум, right-drag пан, double click сброс. Страница хранит серии/видимость/оси, читает PI
-через `vm.Pi.ReadTrendAsync`, показывает readout, таблицу значений, ошибки и CSV.
+зум, right-drag пан, double click сброс.
+
+`TrendsPage` (3.1.0): панель тегов — **сверху на всю ширину** (тулбар с поиском/«Все»/«Снять»/
+провайдером/кнопкой чтения, горизонтальная лента карточек 344×80 с гориз. скроллом при многих
+тегах, строка статуса/прогресса); ниже `MainAreaHost` на всю ширину — график (`Height` по
+режиму/числу видимых) и таблица значений. Страница хранит серии/видимость/оси, читает PI через
+`vm.Pi.ReadTrendAllAsync`, показывает readout, таблицу, ошибки и CSV.
+
+Таблица/CSV: строки — объединение всех моментов архивных записей видимых тегов; в ячейке —
+последняя архивная запись тега не позже этого момента (линейный проход по отсортированным
+точкам, без O(rows×points)); подсказка показывает, на какой момент взята запись. `TagColumnMaxWidth`
+поднят до 900, чтобы 1–2 тега занимали всю ширину страницы.
 
 ## 7. Потоки и устойчивость
 

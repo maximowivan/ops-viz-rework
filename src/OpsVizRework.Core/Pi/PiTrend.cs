@@ -114,6 +114,82 @@ public static class PiTrend
     }
 
     /// <summary>
+    /// Прочитать ВСЕ архивные записи каждого тега за [from, to] (без равномерной сетки,
+    /// без ограничения в 120 точек и без прореживания): для каждого уникального тега
+    /// вызывается <see cref="IPiPointReader.ReadRange"/>, точки читателя переносятся как есть.
+    /// Теги обрезаются, пустые пропускаются, дубликаты (без учёта регистра) схлопываются
+    /// с сохранением порядка первого появления. Некорректный диапазон (to &lt;= from)
+    /// превращается в час от from — как в <see cref="Read"/>.
+    /// Ошибка чтения тега (PiSeries.Error, null-результат, исключение кроме отмены)
+    /// попадает в PiSeries.Error этого тега и не прерывает остальные; уже полученные
+    /// читателем точки сохраняются. Отмена проверяется перед каждым тегом и сразу после
+    /// ReadRange (отменённый тег не попадает в результат/прогресс).
+    /// <paramref name="progress"/> вызывается один раз после каждого завершённого тега:
+    /// (номер завершённого тега с 1, всего тегов), включая теги, завершившиеся ошибкой.
+    /// </summary>
+    public static List<PiSeries> ReadAll(
+        IPiPointReader reader,
+        IEnumerable<string> tags,
+        DateTime from,
+        DateTime to,
+        Action<int, int>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+
+        var unique = new List<string>();
+        if (tags is not null)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var raw in tags)
+            {
+                if (string.IsNullOrWhiteSpace(raw)) continue;
+                var tag = raw.Trim();
+                if (seen.Add(tag)) unique.Add(tag);
+            }
+        }
+
+        // Совместимость с PiTrend.Read: некорректный диапазон превращается в час от from.
+        if (to <= from) to = from.AddHours(1);
+
+        var result = new List<PiSeries>(unique.Count);
+        for (var index = 0; index < unique.Count; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var tag = unique[index];
+            var series = new PiSeries { Tag = tag };
+            try
+            {
+                var raw = reader.ReadRange(tag, from, to);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (raw is null)
+                {
+                    series.Error = "провайдер вернул пустой результат";
+                }
+                else
+                {
+                    if (raw.Points is not null)
+                        series.Points.AddRange(raw.Points);
+                    if (!string.IsNullOrWhiteSpace(raw.Error))
+                        series.Error = raw.Error;
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                series.Error = ErrorText(ex);
+            }
+
+            result.Add(series);
+            progress?.Invoke(index + 1, unique.Count);
+        }
+        return result;
+    }
+
+    /// <summary>
     /// i-я точка из pointsPerTag включительно [from, to]. Границы возвращаются точно
     /// (from/to), внутренние точки — равномерно с округлением до тика (без потери
     /// точности double на больших DateTime.Ticks).

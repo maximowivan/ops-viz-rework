@@ -25,7 +25,7 @@ public sealed partial class MainViewModel : ObservableObject
     private AppSettings _settings;
     private PiReadingService _pi;
     private DateRange _period;
-    private AppPage _currentPage = AppPage.Overview;
+    private AppPage _currentPage = AppPage.Operations;
     private OperationRow? _selectedRow;
     private TrendRequest? _pendingTrend;
     private int _trendSerial;
@@ -138,7 +138,7 @@ public sealed partial class MainViewModel : ObservableObject
             OnPropertyChanged(nameof(HasData));
             StatusText = $"Демо-набор загружен: операций {_allRows.Count}, требуют внимания {AttentionCount}. Это синтетические данные.";
             await Task.CompletedTask;
-            if (_currentPage != AppPage.Overview) Navigate(AppPage.Overview);
+            if (_currentPage != AppPage.Operations) Navigate(AppPage.Operations);
             else DataChanged?.Invoke();
         }
         catch (Exception ex)
@@ -189,7 +189,7 @@ public sealed partial class MainViewModel : ObservableObject
             OnPropertyChanged(nameof(Period));
             OnPropertyChanged(nameof(PeriodText));
             StatusText = $"Загружен файл «{Path.GetFileName(path)}»: операций {loaded.Count}, требуют внимания {AttentionCount}.";
-            if (_currentPage != AppPage.Overview) Navigate(AppPage.Overview);
+            if (_currentPage != AppPage.Operations) Navigate(AppPage.Operations);
             else DataChanged?.Invoke();
         }
         catch (Exception ex)
@@ -234,7 +234,7 @@ public sealed partial class MainViewModel : ObservableObject
             RebuildVisibleRows(selectFirst: true);
             RaiseSnapshotProps();
             StatusText = $"Загружено из базы: операций {operations.Count}, требуют внимания {AttentionCount}.";
-            if (_currentPage != AppPage.Overview) Navigate(AppPage.Overview);
+            if (_currentPage != AppPage.Operations) Navigate(AppPage.Operations);
             else DataChanged?.Invoke();
         }
         catch (DatabaseLoadException ex)

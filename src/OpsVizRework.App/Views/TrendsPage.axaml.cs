@@ -97,12 +97,12 @@ public partial class TrendsPage : UserControl
     private void UpdateLayoutState()
     {
         var has = _vm.HasRequest;
+        // Теги — верхняя лента на всю ширину; основная область (график и таблица) всегда занимает
+        // всю ширину и всё оставшееся место под лентой (или всю высоту в пустом состоянии).
         SidebarCard.IsVisible = has;
         ChartScroll.IsVisible = has;
         EmptyCard.IsVisible = !has;
-        Grid.SetColumn(MainAreaHost, has ? 1 : 0);
-        Grid.SetColumnSpan(MainAreaHost, has ? 1 : 2);
-        MainAreaHost.Margin = has ? new Thickness(12, 0, 0, 0) : new Thickness(0);
+        MainAreaHost.Margin = new Thickness(0);
     }
 
     private void SyncChart()
@@ -155,7 +155,7 @@ public partial class TrendsPage : UserControl
         {
             LegendPanel.Children.Add(new TextBlock
             {
-                Text = "Нет видимых тегов — включите теги в панели слева",
+                Text = "Нет видимых тегов — включите теги в панели тегов сверху",
                 FontSize = 11.5,
                 Foreground = MutedBrush,
                 VerticalAlignment = VerticalAlignment.Center,

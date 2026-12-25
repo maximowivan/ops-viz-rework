@@ -26,6 +26,17 @@ public interface IPiPointReader : IDisposable
 {
     string ProviderName { get; }
     PiReading ReadAt(string tag, DateTime moment);
+
+    /// <summary>
+    /// Прочитать ВСЕ архивные записи тега в диапазоне [from, to] включительно, по возрастанию
+    /// времени, без дублей и без ограничения числа точек/прореживания. В <see cref="PiSeries.Points"/>
+    /// попадают только записи со значениями: RequestedAt = фактическое время архивной записи,
+    /// Timestamp = оно же (или null, если время получить не удалось, но тогда RequestedAt — всё
+    /// равно время записи). Ошибка тега/сервера/неподдерживаемого метода возвращается в
+    /// <see cref="PiSeries.Error"/> и не должна бросаться исключением (чтобы не ронять остальные
+    /// теги); отсутствие архивных записей в диапазоне — НЕ ошибка (пустые Points, Error = null).
+    /// </summary>
+    PiSeries ReadRange(string tag, DateTime from, DateTime to);
 }
 
 /// <summary>Фабрика ридеров: реальный PI или симуляция демо-набора.</summary>

@@ -18,14 +18,22 @@ public class PiTests
     // Fakes
     // =====================================================================
 
-    /// <summary>Fake-читатель: записывает запросы, умеет бросать, считает Dispose.</summary>
+    /// <summary>
+    /// Fake-читатель: записывает запросы (точечные и диапазонные), умеет бросать,
+    /// считает Dispose. ReadRange без отдельного обработчика возвращает пустую серию.
+    /// </summary>
     private sealed class FakeReader : IPiPointReader
     {
         private readonly Func<string, DateTime, PiReading> _handler;
+        private readonly Func<string, DateTime, DateTime, PiSeries>? _rangeHandler;
 
-        public FakeReader(Func<string, DateTime, PiReading> handler, string providerName = "Fake Reader")
+        public FakeReader(
+            Func<string, DateTime, PiReading> handler,
+            string providerName = "Fake Reader",
+            Func<string, DateTime, DateTime, PiSeries>? rangeHandler = null)
         {
             _handler = handler;
+            _rangeHandler = rangeHandler;
             ProviderName = providerName;
         }
 
@@ -33,12 +41,21 @@ public class PiTests
         public int DisposeCount { get; private set; }
         public bool Disposed => DisposeCount > 0;
         public List<(string Tag, DateTime Moment)> Requests { get; } = new();
+        public List<(string Tag, DateTime From, DateTime To)> RangeRequests { get; } = new();
 
         public PiReading ReadAt(string tag, DateTime moment)
         {
             if (Disposed) throw new ObjectDisposedException(nameof(FakeReader));
             Requests.Add((tag, moment));
             return _handler(tag, moment);
+        }
+
+        public PiSeries ReadRange(string tag, DateTime from, DateTime to)
+        {
+            if (Disposed) throw new ObjectDisposedException(nameof(FakeReader));
+            RangeRequests.Add((tag, from, to));
+            if (_rangeHandler is not null) return _rangeHandler(tag, from, to);
+            return new PiSeries { Tag = tag };
         }
 
         public void Dispose() => DisposeCount++;
@@ -1263,6 +1280,513 @@ public class PiTests
             Assert.Equal(3, series.Points.Count);
             Assert.Equal(new double?[] { 3.0, 3.0, 3.0 }, series.Points.Select(p => p.Value));
             Assert.All(series.Points, p => Assert.Equal(p.RequestedAt, p.Timestamp));
+            Assert.Equal(1, reader.DisposeCount);
+        }
+        finally
+        {
+            releaseFactory.Set();
+            releaseRead.Set();
+        }
+    }
+
+    // =====================================================================
+    // PiTrend.ReadAll (все архивные записи за период, без сетки и лимита 120)
+    // =====================================================================
+
+    [Fact]
+    public void ReadAll_returns_every_archive_point_without_sampling_or_120_limit()
+    {
+        var from = new DateTime(2026, 12, 22, 8, 0, 0);
+        var to = from.AddHours(2);
+        var reader = new FakeReader(
+            (tag, moment) => throw new InvalidOperationException("ReadAt не должен вызываться"),
+            rangeHandler: (tag, rangeFrom, rangeTo) =>
+            {
+                var series = new PiSeries { Tag = "другой-тег-" + tag };
+                for (var i = 0; i < 500; i++)
+                {
+                    var time = rangeFrom.AddSeconds(i * 10);
+                    series.Points.Add(new PiPoint(time, time, (tag == "T1" ? 0.5 : 100.5) + i));
+                }
+                return series;
+            });
+        var progress = new List<(int Done, int Total)>();
+
+        var series = PiTrend.ReadAll(
+            reader,
+            new[] { " T1 ", "t1", "", "   ", null!, "T2", "T1", "t2" },
+            from, to,
+            progress: (done, total) => progress.Add((done, total)));
+
+        // Уникальные теги в порядке первого появления; тег серии — запрошенный (trim), а не из читателя.
+        Assert.Equal(new[] { "T1", "T2" }, series.Select(s => s.Tag));
+        Assert.All(series, s =>
+        {
+            Assert.Null(s.Error);
+            Assert.Equal(500, s.Points.Count); // > 120: никакого ограничения и прореживания
+            Assert.True(s.HasValues);
+        });
+
+        // Читатель вызван ровно по одному разу на тег с исходными границами; ReadAt не вызывался.
+        Assert.Equal(new[] { ("T1", from, to), ("T2", from, to) }, reader.RangeRequests);
+        Assert.Empty(reader.Requests);
+
+        // Точки перенесены как есть: порядок, время записи в RequestedAt и Timestamp, значения.
+        var first = series[0];
+        Assert.Equal(from, first.Points[0].RequestedAt);
+        Assert.Equal(from, first.Points[0].Timestamp);
+        Assert.Equal(0.5, first.Points[0].Value);
+        Assert.Equal(from.AddSeconds(499 * 10), first.Points[^1].RequestedAt);
+        Assert.Equal(from.AddSeconds(499 * 10), first.Points[^1].Timestamp);
+        Assert.Equal(499.5, first.Points[^1].Value);
+
+        var second = series[1];
+        Assert.Equal(from, second.Points[0].RequestedAt);
+        Assert.Equal(100.5, second.Points[0].Value);
+        Assert.Equal(599.5, second.Points[^1].Value);
+
+        Assert.Equal(new[] { (1, 2), (2, 2) }, progress);
+    }
+
+    [Fact]
+    public void ReadAll_returns_empty_series_without_error_when_archive_has_no_records()
+    {
+        var from = new DateTime(2026, 12, 22, 8, 0, 0);
+        var to = from.AddHours(1);
+        var reader = new FakeReader(
+            (tag, moment) => throw new InvalidOperationException("ReadAt не должен вызываться"),
+            rangeHandler: (tag, _, _) => new PiSeries { Tag = tag + "-из-читателя" });
+        var progress = new List<(int Done, int Total)>();
+
+        var series = PiTrend.ReadAll(reader, new[] { "EMPTY" }, from, to, (done, total) => progress.Add((done, total)));
+
+        var s = Assert.Single(series);
+        Assert.Equal("EMPTY", s.Tag);
+        Assert.Null(s.Error); // нет записей в диапазоне — не ошибка
+        Assert.Empty(s.Points);
+        Assert.False(s.HasValues);
+        Assert.Equal(new[] { ("EMPTY", from, to) }, reader.RangeRequests);
+        Assert.Equal(new[] { (1, 1) }, progress);
+    }
+
+    [Fact]
+    public void ReadAll_partial_errors_do_not_break_other_tags_and_keep_returned_points()
+    {
+        var from = new DateTime(2026, 12, 22, 8, 0, 0);
+        var to = from.AddMinutes(30);
+        var reader = new FakeReader(
+            (tag, moment) => throw new InvalidOperationException("ReadAt не должен вызываться"),
+            rangeHandler: (tag, rangeFrom, rangeTo) =>
+            {
+                static PiSeries Series(string tag, string? error, params PiPoint[] points)
+                {
+                    var s = new PiSeries { Tag = tag, Error = error };
+                    s.Points.AddRange(points);
+                    return s;
+                }
+
+                return tag switch
+                {
+                    "T_OK" => Series(tag, null,
+                        new PiPoint(rangeFrom, rangeFrom, 1.0),
+                        new PiPoint(rangeTo, rangeTo, 2.0)),
+                    "T_ERR" => Series(tag, "PI: тег заблокирован"),
+                    "T_PART" => Series(tag, "частичная ошибка",
+                        new PiPoint(rangeFrom.AddSeconds(5), rangeFrom.AddSeconds(5), 7.5)),
+                    "T_WSERR" => Series(tag, "   ",
+                        new PiPoint(rangeFrom, rangeFrom, 3.0)),
+                    "T_THROW" => throw new InvalidOperationException("boom"),
+                    "T_NULL" => null!,
+                    "T_OK2" => Series(tag, null, new PiPoint(rangeTo, rangeTo, 9.0)),
+                    _ => throw new InvalidOperationException("неожиданный тег " + tag)
+                };
+            });
+        var progress = new List<(int Done, int Total)>();
+
+        var series = PiTrend.ReadAll(
+            reader,
+            new[] { "T_OK", "T_ERR", "T_PART", "T_WSERR", "T_THROW", "T_NULL", "T_OK2" },
+            from, to,
+            (done, total) => progress.Add((done, total)));
+
+        Assert.Equal(new[] { "T_OK", "T_ERR", "T_PART", "T_WSERR", "T_THROW", "T_NULL", "T_OK2" },
+            series.Select(s => s.Tag));
+
+        // Здоровый тег прочитан полностью, его точки и время записи сохранены.
+        var ok = series[0];
+        Assert.Null(ok.Error);
+        Assert.Equal(2, ok.Points.Count);
+        Assert.Equal(from, ok.Points[0].RequestedAt);
+        Assert.Equal(1.0, ok.Points[0].Value);
+        Assert.Equal(to, ok.Points[1].RequestedAt);
+        Assert.Equal(2.0, ok.Points[1].Value);
+        Assert.True(ok.HasValues);
+
+        // Ошибка из PiSeries.Error сохраняется, остальные теги читаются дальше.
+        var err = series[1];
+        Assert.Equal("PI: тег заблокирован", err.Error);
+        Assert.Empty(err.Points);
+        Assert.False(err.HasValues);
+
+        // Ошибка с уже полученными точками: точки не теряются, ошибка видна.
+        var part = series[2];
+        Assert.Equal("частичная ошибка", part.Error);
+        var partPoint = Assert.Single(part.Points);
+        Assert.Equal(from.AddSeconds(5), partPoint.RequestedAt);
+        Assert.Equal(7.5, partPoint.Value);
+
+        // Пустая/пробельная строка ошибки — не ошибка.
+        var wsErr = series[3];
+        Assert.Null(wsErr.Error);
+        Assert.Equal(3.0, Assert.Single(wsErr.Points).Value);
+
+        // Исключение читателя и null-результат превращаются в Error этого тега, не роняя остальные.
+        var thrower = series[4];
+        Assert.Equal("boom", thrower.Error);
+        Assert.Empty(thrower.Points);
+
+        var nullRead = series[5];
+        Assert.Equal("провайдер вернул пустой результат", nullRead.Error);
+        Assert.Empty(nullRead.Points);
+
+        var ok2 = series[6];
+        Assert.Null(ok2.Error);
+        Assert.Equal(9.0, Assert.Single(ok2.Points).Value);
+        Assert.Equal(to, ok2.Points[0].RequestedAt);
+
+        // Прогресс — по каждому завершённому тегу, включая завершившиеся ошибкой.
+        Assert.Equal(
+            new[] { (1, 7), (2, 7), (3, 7), (4, 7), (5, 7), (6, 7), (7, 7) },
+            progress);
+        Assert.Equal(7, reader.RangeRequests.Count);
+        Assert.All(reader.RangeRequests, r => { Assert.Equal(from, r.From); Assert.Equal(to, r.To); });
+    }
+
+    [Fact]
+    public void ReadAll_expands_non_positive_range_like_Read()
+    {
+        var t = new DateTime(2026, 12, 22, 8, 0, 0);
+        var reader = new FakeReader(
+            (tag, moment) => throw new InvalidOperationException("ReadAt не должен вызываться"),
+            rangeHandler: (tag, _, _) => new PiSeries { Tag = tag });
+
+        // to == from → окно в час от from.
+        PiTrend.ReadAll(reader, new[] { "A" }, t, t);
+        Assert.Equal(new[] { ("A", t, t.AddHours(1)) }, reader.RangeRequests);
+
+        reader.RangeRequests.Clear();
+
+        // to < from → тоже час от from.
+        PiTrend.ReadAll(reader, new[] { "A" }, t, t.AddHours(-2));
+        Assert.Equal(new[] { ("A", t, t.AddHours(1)) }, reader.RangeRequests);
+
+        reader.RangeRequests.Clear();
+
+        // Корректный диапазон передаётся читателю без изменений.
+        var to = t.AddMinutes(17);
+        PiTrend.ReadAll(reader, new[] { "A" }, t, to);
+        Assert.Equal(new[] { ("A", t, to) }, reader.RangeRequests);
+    }
+
+    [Fact]
+    public void ReadAll_empty_tag_list_returns_empty_without_requests_or_progress()
+    {
+        var from = new DateTime(2026, 12, 22, 8, 0, 0);
+        var to = from.AddHours(1);
+        var reader = new FakeReader((tag, moment) => new PiReading { Tag = tag, RequestedAt = moment, Value = 1.0 });
+        var progress = new List<(int, int)>();
+
+        var series = PiTrend.ReadAll(reader, Array.Empty<string>(), from, to, (d, t) => progress.Add((d, t)));
+        var blanks = PiTrend.ReadAll(reader, new[] { "", "   ", null! }, from, to, (d, t) => progress.Add((d, t)));
+
+        Assert.Empty(series);
+        Assert.Empty(blanks);
+        Assert.Empty(reader.RangeRequests);
+        Assert.Empty(reader.Requests);
+        Assert.Empty(progress);
+    }
+
+    [Fact]
+    public void ReadAll_cancellation_throws_and_stops_remaining_tags()
+    {
+        var from = new DateTime(2026, 12, 22, 8, 0, 0);
+        var to = from.AddHours(1);
+
+        // Отмена до начала — ни одного обращения к читателю, прогресса нет.
+        using (var cts = new CancellationTokenSource())
+        {
+            cts.Cancel();
+            var reader = new FakeReader(
+                (tag, moment) => new PiReading { Tag = tag, RequestedAt = moment, Value = 1.0 },
+                rangeHandler: (tag, f, _) => new PiSeries { Tag = tag });
+            var progress = new List<(int, int)>();
+            Assert.ThrowsAny<OperationCanceledException>(() =>
+                PiTrend.ReadAll(reader, new[] { "T1", "T2" }, from, to,
+                    (d, t) => progress.Add((d, t)), cts.Token));
+            Assert.Empty(reader.RangeRequests);
+            Assert.Empty(progress);
+        }
+
+        // Отмена во время второго тега: первый завершён и попал в progress, второй прерван и не добавлен.
+        using (var cts = new CancellationTokenSource())
+        {
+            var progress = new List<(int Done, int Total)>();
+            var reader = new FakeReader(
+                (tag, moment) => new PiReading { Tag = tag, RequestedAt = moment, Value = 1.0 },
+                rangeHandler: (tag, f, _) =>
+                {
+                    if (tag == "T2") cts.Cancel(); // отмена пришла, пока читался T2
+                    var s = new PiSeries { Tag = tag };
+                    s.Points.Add(new PiPoint(f, f, 1.0));
+                    return s;
+                });
+
+            Assert.ThrowsAny<OperationCanceledException>(() =>
+                PiTrend.ReadAll(reader, new[] { "T1", "T2", "T3" }, from, to,
+                    (d, t) => progress.Add((d, t)), cts.Token));
+
+            Assert.Equal(new[] { "T1", "T2" }, reader.RangeRequests.Select(r => r.Tag));
+            Assert.DoesNotContain(reader.RangeRequests, r => r.Tag == "T3");
+            Assert.Equal(new[] { (1, 3) }, progress); // T2 не завершён — ни в результате, ни в прогрессе
+        }
+    }
+
+    // =====================================================================
+    // PiReadingService.ReadTrendAllAsync
+    // =====================================================================
+
+    [Fact]
+    public async Task TrendAll_service_reads_all_range_points_reports_progress_and_disposes_reader()
+    {
+        var from = new DateTime(2026, 12, 22, 8, 0, 0);
+        var to = from.AddMinutes(20);
+        var reader = new FakeReader(
+            (tag, moment) => throw new InvalidOperationException("ReadAt не должен вызываться"),
+            providerName: "Fake Reader",
+            rangeHandler: (tag, rangeFrom, _) =>
+            {
+                var s = new PiSeries { Tag = "другой-" + tag };
+                for (var i = 0; i < 250; i++)
+                {
+                    var time = rangeFrom.AddSeconds(i * 4);
+                    s.Points.Add(new PiPoint(time, time, (tag == "T1" ? 1.0 : 2.0) + i));
+                }
+                return s;
+            });
+        var provider = new FakeProvider(() => (reader, "factory said ok"), name: "Fake Factory");
+        var progress = new SyncProgress<PiProgress>();
+
+        var result = await new PiReadingService(provider).ReadTrendAllAsync(
+            new[] { " T1 ", "t1", "T2", "", "T1", null! }, from, to, progress);
+
+        Assert.Equal("Fake Reader", result.Provider);
+        Assert.Equal("factory said ok", result.ProviderLog);
+        Assert.True(result.Available);
+        Assert.Equal(new[] { "T1", "T2" }, result.Series.Select(s => s.Tag));
+        Assert.All(result.Series, s =>
+        {
+            Assert.Null(s.Error);
+            Assert.Equal(250, s.Points.Count); // > 120
+            Assert.True(s.HasValues);
+        });
+        Assert.Equal(500, result.ValueCount);
+
+        // В читатель ушли только уникальные теги (trim) с исходными границами; ReadAt не вызывался.
+        Assert.Equal(new[] { ("T1", from, to), ("T2", from, to) }, reader.RangeRequests);
+        Assert.Empty(reader.Requests);
+        Assert.Equal(1, provider.CreateCount);
+        Assert.Equal(1, reader.DisposeCount);
+
+        // Точки диапазона перенесены как есть: время записи в RequestedAt/Timestamp и значения.
+        var s1 = result.Series[0];
+        Assert.Equal(from, s1.Points[0].RequestedAt);
+        Assert.Equal(from, s1.Points[0].Timestamp);
+        Assert.Equal(1.0, s1.Points[0].Value);
+        Assert.Equal(from.AddSeconds(249 * 4), s1.Points[^1].RequestedAt);
+        Assert.Equal(250.0, s1.Points[^1].Value);
+        var s2 = result.Series[1];
+        Assert.Equal(2.0, s2.Points[0].Value);
+        Assert.Equal(251.0, s2.Points[^1].Value);
+
+        Assert.Equal(
+            new[] { new PiProgress(1, 2, "T1"), new PiProgress(2, 2, "T2") },
+            progress.Items);
+    }
+
+    [Fact]
+    public async Task TrendAll_service_caps_unique_tags_at_24_preserving_order()
+    {
+        var from = new DateTime(2026, 12, 22, 8, 0, 0);
+        var to = from.AddMinutes(10);
+        var reader = new FakeReader(
+            (tag, moment) => new PiReading { Tag = tag, RequestedAt = moment, Value = 1.0 },
+            rangeHandler: (tag, _, _) => new PiSeries { Tag = tag });
+        var provider = new FakeProvider(() => (reader, "ok"), name: "Fake Factory");
+        var tags = new List<string> { " T00 ", "t00" };
+        for (var i = 1; i < 30; i++) tags.Add($"T{i:00}");
+        tags.Add("T00");
+        tags.Add("t24");
+        tags.Add("T23");
+        var progress = new SyncProgress<PiProgress>();
+
+        var result = await new PiReadingService(provider).ReadTrendAllAsync(tags, from, to, progress);
+
+        Assert.Equal(24, PiReadingService.MaxTrendTags);
+        Assert.True(result.Available);
+        Assert.Equal("Fake Reader", result.Provider);
+        Assert.Equal(24, result.Series.Count);
+        Assert.Equal(Enumerable.Range(0, 24).Select(i => $"T{i:00}"), result.Series.Select(s => s.Tag));
+        Assert.Equal(24, reader.RangeRequests.Count);
+        Assert.Equal(Enumerable.Range(0, 24).Select(i => $"T{i:00}"), reader.RangeRequests.Select(r => r.Tag));
+        Assert.DoesNotContain(reader.RangeRequests, r => r.Tag is "T24" or "T25" or "T29");
+        Assert.All(result.Series, s => { Assert.Null(s.Error); Assert.Empty(s.Points); });
+        Assert.Equal(0, result.ValueCount);
+        Assert.Equal(24, progress.Items.Count);
+        Assert.Equal(new PiProgress(1, 24, "T00"), progress.Items[0]);
+        Assert.Equal(new PiProgress(24, 24, "T23"), progress.Items[^1]);
+        Assert.Equal(1, reader.DisposeCount);
+    }
+
+    [Fact]
+    public async Task TrendAll_without_provider_or_failed_factory_is_unavailable()
+    {
+        var from = new DateTime(2026, 12, 22, 8, 0, 0);
+        var to = from.AddHours(1);
+        var tags = new[] { "T1", "T2" };
+
+        // Сервис без провайдера.
+        var progress = new SyncProgress<PiProgress>();
+        var r1 = await new PiReadingService(null).ReadTrendAllAsync(tags, from, to, progress);
+        Assert.Null(r1.Provider);
+        Assert.False(r1.Available);
+        Assert.Equal(PiReadingService.NoProviderLog, r1.ProviderLog);
+        Assert.False(string.IsNullOrWhiteSpace(r1.ProviderLog));
+        Assert.Empty(r1.Series);
+        Assert.Equal(0, r1.ValueCount);
+        Assert.Empty(progress.Items);
+
+        // Провайдер есть, но фабрика вернула null и причину.
+        var provider = new FakeProvider(
+            () => (null, "AF SDK: нет сборки; PI SDK COM: PISDK.PISDK не зарегистрирован"),
+            name: "PI");
+        var r2 = await new PiReadingService(provider).ReadTrendAllAsync(tags, from, to);
+        Assert.Null(r2.Provider);
+        Assert.False(r2.Available);
+        Assert.Equal("AF SDK: нет сборки; PI SDK COM: PISDK.PISDK не зарегистрирован", r2.ProviderLog);
+        Assert.Empty(r2.Series);
+        Assert.Empty(progress.Items);
+        Assert.Equal(1, provider.CreateCount);
+    }
+
+    [Fact]
+    public async Task TrendAll_factory_exception_is_reported_as_unavailable_not_thrown()
+    {
+        var from = new DateTime(2026, 12, 22, 8, 0, 0);
+        var provider = new FakeProvider(() => throw new InvalidOperationException("factory boom"), name: "PI");
+
+        var result = await new PiReadingService(provider).ReadTrendAllAsync(new[] { "T1" }, from, from.AddHours(1));
+
+        Assert.Null(result.Provider);
+        Assert.False(result.Available);
+        Assert.Empty(result.Series);
+        Assert.Contains("factory boom", result.ProviderLog);
+        Assert.Contains("PI", result.ProviderLog);
+    }
+
+    [Fact]
+    public async Task TrendAll_service_cancellation_disposes_reader_and_throws()
+    {
+        var from = new DateTime(2026, 12, 22, 8, 0, 0);
+        var to = from.AddHours(1);
+
+        // Отмена до старта: фабрика не вызывается, читатель не создаётся.
+        using (var cts = new CancellationTokenSource())
+        {
+            cts.Cancel();
+            var reader = new FakeReader(
+                (tag, moment) => new PiReading { Tag = tag, RequestedAt = moment, Value = 1.0 },
+                rangeHandler: (tag, _, _) => new PiSeries { Tag = tag });
+            var provider = new FakeProvider(() => (reader, "ok"), name: "Fake Factory");
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                new PiReadingService(provider).ReadTrendAllAsync(new[] { "T1" }, from, to, null, cts.Token));
+            Assert.Equal(0, provider.CreateCount);
+            Assert.Equal(0, reader.DisposeCount);
+        }
+
+        // Отмена во время второго тега: читатель освобождён, прогресс только по завершённому тегу.
+        using (var cts = new CancellationTokenSource())
+        {
+            var progress = new SyncProgress<PiProgress>();
+            var reader = new FakeReader(
+                (tag, moment) => new PiReading { Tag = tag, RequestedAt = moment, Value = 1.0 },
+                rangeHandler: (tag, f, _) =>
+                {
+                    if (tag == "T2") cts.Cancel(); // отмена пришла, пока читался T2
+                    var s = new PiSeries { Tag = tag };
+                    s.Points.Add(new PiPoint(f, f, 1.0));
+                    return s;
+                });
+            var provider = new FakeProvider(() => (reader, "ok"), name: "Fake Factory");
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                new PiReadingService(provider).ReadTrendAllAsync(
+                    new[] { "T1", "T2", "T3" }, from, to, progress, cts.Token));
+
+            Assert.Equal(new[] { "T1", "T2" }, reader.RangeRequests.Select(r => r.Tag));
+            Assert.DoesNotContain(reader.RangeRequests, r => r.Tag == "T3");
+            Assert.Equal(1, reader.DisposeCount);
+            Assert.Equal(new[] { new PiProgress(1, 3, "T1") }, progress.Items);
+        }
+    }
+
+    [Fact]
+    public async Task TrendAll_factory_and_reads_execute_in_background()
+    {
+        var from = new DateTime(2026, 12, 22, 8, 0, 0);
+        using var factoryEntered = new ManualResetEventSlim(false);
+        using var releaseFactory = new ManualResetEventSlim(false);
+        using var readEntered = new ManualResetEventSlim(false);
+        using var releaseRead = new ManualResetEventSlim(false);
+        try
+        {
+            var reader = new FakeReader(
+                (tag, moment) => new PiReading { Tag = tag, RequestedAt = moment, Value = 1.0 },
+                rangeHandler: (tag, rangeFrom, _) =>
+                {
+                    readEntered.Set();
+                    releaseRead.Wait(TimeSpan.FromSeconds(10));
+                    var s = new PiSeries { Tag = tag };
+                    s.Points.Add(new PiPoint(rangeFrom, rangeFrom, 3.0));
+                    return s;
+                });
+            var provider = new FakeProvider(() =>
+            {
+                factoryEntered.Set();
+                releaseFactory.Wait(TimeSpan.FromSeconds(10));
+                return (reader, "ok");
+            }, name: "Fake Factory");
+            var service = new PiReadingService(provider);
+
+            var task = service.ReadTrendAllAsync(new[] { "T1" }, from, from.AddMinutes(8));
+
+            // Вызов вернулся сразу: фабрика ещё заблокирована → создание ридера в фоне.
+            Assert.True(factoryEntered.Wait(TimeSpan.FromSeconds(10)));
+            Assert.False(task.IsCompleted);
+            releaseFactory.Set();
+
+            // Чтение тоже в фоне: задача не завершена, пока читатель заблокирован.
+            Assert.True(readEntered.Wait(TimeSpan.FromSeconds(10)));
+            Assert.False(task.IsCompleted);
+            releaseRead.Set();
+
+            var result = await task;
+            Assert.Equal("Fake Reader", result.Provider);
+            Assert.Equal("ok", result.ProviderLog);
+            var series = Assert.Single(result.Series);
+            Assert.Null(series.Error);
+            var point = Assert.Single(series.Points);
+            Assert.Equal(from, point.RequestedAt);
+            Assert.Equal(from, point.Timestamp);
+            Assert.Equal(3.0, point.Value);
             Assert.Equal(1, reader.DisposeCount);
         }
         finally

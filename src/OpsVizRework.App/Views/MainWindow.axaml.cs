@@ -14,7 +14,6 @@ public partial class MainWindow : Window
     public static MainWindow? Current { get; private set; }
 
     private readonly MainViewModel _vm = new();
-    private readonly OverviewPage _overview;
     private readonly OperationsPage _operations;
     private readonly SchemaPage _schema;
     private readonly TrendsPage _trends;
@@ -28,7 +27,6 @@ public partial class MainWindow : Window
         Current = this;
         DataContext = _vm;
 
-        _overview = new OverviewPage(_vm);
         _operations = new OperationsPage(_vm);
         _schema = new SchemaPage(_vm);
         _trends = new TrendsPage(_vm);
@@ -105,9 +103,6 @@ public partial class MainWindow : Window
     {
         switch (_vm.CurrentPage)
         {
-            case AppPage.Overview:
-                PageHost.Content = _overview;
-                break;
             case AppPage.Operations:
                 PageHost.Content = _operations;
                 break;
@@ -118,7 +113,6 @@ public partial class MainWindow : Window
                 PageHost.Content = _trends;
                 break;
         }
-        NavOverview.Classes.Set("active", _vm.CurrentPage == AppPage.Overview);
         NavOperations.Classes.Set("active", _vm.CurrentPage == AppPage.Operations);
         NavSchema.Classes.Set("active", _vm.CurrentPage == AppPage.Schema);
         NavTrends.Classes.Set("active", _vm.CurrentPage == AppPage.Trends);
@@ -177,7 +171,6 @@ public partial class MainWindow : Window
         else if (_vm.CurrentPage == AppPage.Trends) _trends.FocusSearch();
     }
 
-    private void NavOverview_Click(object? sender, RoutedEventArgs e) => _vm.Navigate(AppPage.Overview);
     private void NavOperations_Click(object? sender, RoutedEventArgs e) => _vm.Navigate(AppPage.Operations);
     private void NavSchema_Click(object? sender, RoutedEventArgs e) => _vm.Navigate(AppPage.Schema);
     private void NavTrends_Click(object? sender, RoutedEventArgs e) => _vm.Navigate(AppPage.Trends);

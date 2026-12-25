@@ -591,6 +591,255 @@ public class DemoTests
         Assert.Equal(121, trend.ValueCount);
     }
 
+    // ------------------------------------------------------------------ архивный диапазон (ReadRange / ReadTrendAllAsync)
+
+    [Fact]
+    public void Reader_ReadRange_returns_dense_archive_records_within_range_sorted_and_unique()
+    {
+        using var reader = D.CreatePiProvider().TryCreate(out _);
+        Assert.NotNull(reader);
+
+        var tag = DemoDataset.ResetTag;
+        var from = D.ShiftStart.AddMinutes(20); // 12:20:01
+        var to = D.ShiftStart.AddMinutes(150);  // 14:30:01
+        var series = reader!.ReadRange(tag, from, to);
+
+        Assert.Equal(tag, series.Tag);
+        Assert.Null(series.Error);
+        Assert.True(series.HasValues);
+        Assert.True(series.Points.Count > 120); // 130 минут / 1 мин + 1 = 131 > 120
+
+        var times = series.Points.Select(p => p.RequestedAt).ToList();
+        Assert.Equal(times.OrderBy(t => t), times);              // по возрастанию времени
+        Assert.Equal(times.Count, times.Distinct().Count());     // без дублей
+        Assert.Equal(from, times[0]);
+        Assert.Equal(to, times[^1]);
+        Assert.Equal(131, times.Count);
+
+        var expectedTimes = new List<DateTime>();
+        for (var t = from; t <= to; t = t.AddSeconds(DemoPiArchive.ArchiveStepSeconds))
+            expectedTimes.Add(t);
+        Assert.Equal(expectedTimes, times);
+
+        Assert.All(series.Points, p =>
+        {
+            Assert.InRange(p.RequestedAt, from, to);
+            Assert.Equal(p.RequestedAt, p.Timestamp); // время архивной записи = она же
+            Assert.NotNull(p.Value);
+            Assert.Equal(D.Archive.ValueAt(tag, p.RequestedAt)!.Value, p.Value!.Value, 9);
+        });
+    }
+
+    [Fact]
+    public void Reader_ReadRange_includes_points_before_and_after_reset_for_reset_detection()
+    {
+        using var reader = D.CreatePiProvider().TryCreate(out _);
+        Assert.NotNull(reader);
+
+        var tag = DemoDataset.ResetTag;
+        var reset = D.ResetAt; // 17:00:01
+        // Окно не выровнено по сетке от начала смены: 16:55:00 .. 17:05:00.
+        var from = reset.AddMinutes(-5).AddSeconds(-1);
+        var to = reset.AddMinutes(5).AddSeconds(-1);
+        var series = reader!.ReadRange(tag, from, to);
+
+        Assert.Equal(tag, series.Tag);
+        Assert.Null(series.Error);
+        var times = series.Points.Select(p => p.RequestedAt).ToList();
+        Assert.Equal(times.OrderBy(t => t), times);
+        Assert.Equal(times.Count, times.Distinct().Count());
+        Assert.InRange(series.Points.Count, 10, 13);
+
+        // Обязательные ключевые точки до и после сброса.
+        var beforeIndex = times.IndexOf(reset.AddSeconds(-1));
+        var resetIndex = times.IndexOf(reset);
+        Assert.True(beforeIndex >= 0, "нет точки за секунду до сброса");
+        Assert.True(resetIndex >= 0, "нет точки в момент сброса");
+        Assert.Equal(beforeIndex + 1, resetIndex);
+
+        var before = series.Points[beforeIndex];
+        var atReset = series.Points[resetIndex];
+        Assert.Equal(350, before.Value);
+        Assert.Equal(350, D.Archive.ValueAt(tag, reset.AddSeconds(-1)));
+        Assert.Equal(0, atReset.Value);
+        Assert.Equal(reset, atReset.RequestedAt);
+        Assert.Equal(reset, atReset.Timestamp);
+
+        // Ровно тот же критерий, что у TrendChart.DetectResets (TagKind.Totalizer):
+        // prev > 0.05 && v < prev * 0.5; RequestedAt точки = время архивной записи.
+        var prev = before.Value!.Value;
+        var current = atReset.Value!.Value;
+        Assert.True(prev > 0.05);
+        Assert.True(current < prev * 0.5);
+        Assert.Equal(TagKind.Totalizer, TagSemantics.Infer(tag));
+
+        // В этом окне падение больше чем вдвое ровно одно — в момент сброса.
+        var detected = new List<DateTime>();
+        for (var i = 1; i < series.Points.Count; i++)
+        {
+            var a = series.Points[i - 1].Value ?? 0;
+            var b = series.Points[i].Value ?? 0;
+            if (a > 0.05 && b < a * 0.5) detected.Add(series.Points[i].RequestedAt);
+        }
+        Assert.Equal(new[] { reset }, detected);
+        Assert.Equal(reset, detected[0]);
+        Assert.Equal(350, D.Archive.ValueAt(tag, reset.AddSeconds(-1)));
+        Assert.Equal(0, D.Archive.ValueAt(tag, reset));
+    }
+
+    [Fact]
+    public void Reader_ReadRange_unknown_tag_returns_error_and_empty_points()
+    {
+        using var reader = D.CreatePiProvider().TryCreate(out _);
+        Assert.NotNull(reader);
+
+        foreach (var tag in new[] { "DEMO:НЕТ:ТЕГА", "demo:unknown", "", "   ", null! })
+        {
+            var series = reader!.ReadRange(tag, D.ShiftStart, D.ShiftEnd);
+            Assert.Equal(DemoPiArchive.UnknownTagError, series.Error);
+            Assert.Equal("тег не найден в демо-архиве", series.Error);
+            Assert.Equal((tag ?? "").Trim(), series.Tag);
+            Assert.Empty(series.Points);
+            Assert.False(series.HasValues);
+        }
+
+        // Тот же контракт у самого архива.
+        var direct = D.Archive.ReadRange("DEMO:НЕТ:ТЕГА", D.ShiftStart, D.ShiftEnd);
+        Assert.Equal(DemoPiArchive.UnknownTagError, direct.Error);
+        Assert.Empty(direct.Points);
+    }
+
+    [Fact]
+    public void Reader_ReadRange_full_shift_is_dense_deterministic_and_gt_120_points()
+    {
+        using var reader = D.CreatePiProvider().TryCreate(out _);
+        Assert.NotNull(reader);
+
+        // Каждый тег демо-архива за полные сутки: сетка 1 минута + точка за секунду до сброса.
+        foreach (var tag in D.Archive.Tags)
+        {
+            var series = reader!.ReadRange(tag, D.ShiftStart, D.ShiftEnd);
+            Assert.Equal(tag, series.Tag);
+            Assert.Null(series.Error);
+            Assert.True(series.Points.Count > 120, $"{tag}: {series.Points.Count} точек");
+            Assert.Equal(1442, series.Points.Count); // 1441 точка сетки (24 ч / 60 с + 1) + 17:00:00
+
+            var times = series.Points.Select(p => p.RequestedAt).ToList();
+            Assert.Equal(times.OrderBy(t => t), times);
+            Assert.Equal(times.Count, times.Distinct().Count());
+            Assert.Equal(D.ShiftStart, times[0]);
+            Assert.Equal(D.ShiftEnd, times[^1]);
+            Assert.All(series.Points, p =>
+            {
+                Assert.InRange(p.RequestedAt, D.ShiftStart, D.ShiftEnd);
+                Assert.Equal(p.RequestedAt, p.Timestamp);
+                Assert.NotNull(p.Value);
+                Assert.Equal(D.Archive.ValueAt(tag, p.RequestedAt)!.Value, p.Value!.Value, 9);
+            });
+        }
+
+        // Детерминированность: два вызова дают одинаковые времена и значения.
+        var first = reader!.ReadRange(DemoDataset.ResetTag, D.ShiftStart, D.ShiftEnd);
+        var second = reader.ReadRange(DemoDataset.ResetTag, D.ShiftStart, D.ShiftEnd);
+        Assert.Equal(first.Points.Select(p => (p.RequestedAt, p.Timestamp, p.Value)),
+            second.Points.Select(p => (p.RequestedAt, p.Timestamp, p.Value)));
+
+        // Пустой/обратный диапазон — без ошибки; from == to — одна запись на момент.
+        var single = reader.ReadRange(DemoDataset.ResetTag, D.ShiftStart, D.ShiftStart);
+        Assert.Null(single.Error);
+        var only = Assert.Single(single.Points);
+        Assert.Equal(D.ShiftStart, only.RequestedAt);
+        Assert.Equal(D.Archive.ValueAt(DemoDataset.ResetTag, D.ShiftStart), only.Value);
+
+        var reversed = reader.ReadRange(DemoDataset.ResetTag, D.ShiftStart.AddHours(2), D.ShiftStart.AddHours(1));
+        Assert.Null(reversed.Error);
+        Assert.Empty(reversed.Points);
+    }
+
+    [Fact]
+    public void Reader_ReadRange_stale_tag_keeps_actual_archive_times()
+    {
+        using var reader = D.CreatePiProvider().TryCreate(out _);
+        Assert.NotNull(reader);
+
+        // Окно [17:00:00; 17:10:00], внутри которого (17:00:01..17:10:00) ReadAt для StaleTag
+        // отдаёт старое время архивной записи 17:00:01.
+        var tag = DemoDataset.StaleTag;
+        var from = D.ResetAt.AddSeconds(-1);
+        var to = D.ResetAt.AddMinutes(10).AddSeconds(-1);
+        var series = reader!.ReadRange(tag, from, to);
+
+        Assert.Equal(tag, series.Tag);
+        Assert.Null(series.Error);
+        var times = series.Points.Select(p => p.RequestedAt).ToList();
+        Assert.Equal(times.OrderBy(t => t), times);
+        Assert.Equal(times.Count, times.Distinct().Count());
+        Assert.Equal(from, times[0]);
+        Assert.Equal(to, times[^1]);
+        Assert.Equal(12, times.Count); // 11 точек минутной сетки + 17:00:01 (момент сброса)
+
+        // У архивных записей фактическое время каждой записи, а не «устаревшее» 17:00:01.
+        Assert.All(series.Points, p =>
+        {
+            Assert.InRange(p.RequestedAt, from, to);
+            Assert.Equal(p.RequestedAt, p.Timestamp);
+            Assert.Equal(420, p.Value);
+        });
+        Assert.True(series.Points.Select(p => p.Timestamp!.Value).Distinct().Count() > 1);
+        Assert.Equal(D.ResetAt.AddSeconds(-1), times[0]);
+        Assert.Equal(D.ResetAt, times[1]); // 17:00:01 добавлен как ключевой момент сброса
+        Assert.True(D.ResetAt >= from && D.ResetAt <= to);
+
+        // Старый sampled-путь не изменился: ReadAt на начало операции 9 всё ещё отдаёт старое время.
+        var sampled = reader.ReadAt(tag, D.StaleAt);
+        Assert.Equal(D.StaleArchiveTime, sampled.ArchiveTime);
+        Assert.Equal(D.StaleAt, sampled.RequestedAt);
+    }
+
+    [Fact]
+    public async Task Demo_provider_integrates_with_PiReadingService_for_all_archive_values()
+    {
+        var service = new PiReadingService(D.PiProvider);
+
+        var result = await service.ReadTrendAllAsync(
+            new[] { DemoDataset.ResetTag, "DEMO:НЕТ:ТЕГА" }, D.ShiftStart, D.ShiftEnd);
+
+        Assert.True(result.Available);
+        Assert.Equal("Демо-PI", result.Provider);
+        Assert.False(string.IsNullOrWhiteSpace(result.ProviderLog));
+        Assert.Equal(new[] { DemoDataset.ResetTag, "DEMO:НЕТ:ТЕГА" }, result.Series.Select(s => s.Tag));
+
+        var reset = result.Series[0];
+        Assert.Null(reset.Error);
+        Assert.True(reset.HasValues);
+        Assert.True(reset.Points.Count > 120); // 1442 > 120: без лимита sampled-сетки
+        Assert.Equal(1442, reset.Points.Count);
+
+        var times = reset.Points.Select(p => p.RequestedAt).ToList();
+        Assert.Equal(times.OrderBy(t => t), times);
+        Assert.Equal(times.Count, times.Distinct().Count());
+        Assert.Equal(D.ShiftStart, times[0]);
+        Assert.Equal(D.ShiftEnd, times[^1]);
+        Assert.All(reset.Points, p =>
+        {
+            Assert.InRange(p.RequestedAt, D.ShiftStart, D.ShiftEnd);
+            Assert.Equal(p.RequestedAt, p.Timestamp);
+            Assert.NotNull(p.Value);
+        });
+
+        var resetIndex = times.IndexOf(D.ResetAt);
+        Assert.True(resetIndex >= 1);
+        Assert.Equal(D.ResetAt.AddSeconds(-1), times[resetIndex - 1]);
+        Assert.Equal(350, reset.Points[resetIndex - 1].Value);
+        Assert.Equal(0, reset.Points[resetIndex].Value);
+        Assert.Equal(D.ResetAt, reset.Points[resetIndex].Timestamp);
+
+        var unknown = result.Series[1];
+        Assert.Equal("тег не найден в демо-архиве", unknown.Error);
+        Assert.Empty(unknown.Points);
+        Assert.Equal(reset.Points.Count, result.ValueCount);
+    }
+
     // ------------------------------------------------------------------ tag semantics on demo tags
 
     [Fact]

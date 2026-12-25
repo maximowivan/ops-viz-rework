@@ -228,16 +228,16 @@ public sealed class TrendTagVm : ObservableObject
         }
         else if (IsLoaded)
         {
-            tip = $"Прочитано точек: {PointCount}, из них со значением: {ValueCount}.";
+            tip = $"Архивных записей: {PointCount}, из них со значением: {ValueCount}.";
             if (!HasValues)
             {
-                text = PointCount == 0 ? "нет точек" : "нет значений";
+                text = PointCount == 0 ? "нет записей" : "нет значений";
                 brush = TrendBrushes.Warning;
                 tip += "\nВ ответе PI нет числовых значений по этому тегу.";
             }
             else
             {
-                text = $"загружено {PointCount} {Plural(PointCount, "точка", "точки", "точек")}";
+                text = $"загружено {PointCount} {Plural(PointCount, "запись", "записи", "записей")}";
                 brush = TrendBrushes.Success;
             }
             if (OverLimit)
@@ -257,7 +257,7 @@ public sealed class TrendTagVm : ObservableObject
         {
             text = "не загружено";
             brush = TrendBrushes.Muted;
-            tip = "Значения ещё не прочитаны из PI. Нажмите «Читать из PI» или «Дочитать из PI» в панели слева.";
+            tip = "Значения ещё не прочитаны из PI. Нажмите «Читать из PI» или «Дочитать из PI» в панели тегов сверху.";
         }
         _statusText = text;
         _statusBrush = brush;
@@ -420,10 +420,11 @@ public sealed class TrendsViewModel : ObservableObject
     private const string RoleSource = "источник";
     private const string RoleReceiver = "приёмник";
     private const string RoleRelated = "связанный";
-    public const int DefaultPointsPerTag = 120;
     public const double TimeColumnWidth = 154;
     public const double TagColumnMinWidth = 200;
-    public const double TagColumnMaxWidth = 560;
+    // Таблица теперь во всю ширину страницы (панель тегов сверху): при 2–4 тегах
+    // колонки растягиваются на всё свободное место, а не оставляют пустую правую часть.
+    public const double TagColumnMaxWidth = 900;
 
     private static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
 
@@ -581,7 +582,7 @@ public sealed class TrendsViewModel : ObservableObject
         {
             if (_tags.Count == 0) return "";
             var visible = _tags.Where(t => t.IsVisible).ToList();
-            if (visible.Count == 0) return "Нет видимых тегов — включите теги слева.";
+            if (visible.Count == 0) return "Нет видимых тегов — включите теги в панели сверху.";
             var loaded = visible.Count(IsLoadedOk);
             return $"Видимо: {visible.Count} из {_tags.Count} · загружено: {loaded}";
         }
@@ -948,7 +949,7 @@ public sealed class TrendsViewModel : ObservableObject
         else
         {
             title = "Постройте тренд по тегам операции";
-            body = "Откройте операцию в инспекторе и нажмите «Тренд» — теги источника и приёмника подставятся автоматически. Или отметьте операции в таблице и постройте общий тренд по отмеченным: слева можно включить нужные теги, назначить ось и прочитать значения.";
+            body = "Откройте операцию в инспекторе и нажмите «Тренд» — теги источника и приёмника подставятся автоматически. Или отметьте операции в таблице и постройте общий тренд по отмеченным: в панели тегов сверху можно включить нужные теги, назначить ось и прочитать все архивные значения за период.";
         }
         SetProp(ref _emptyTitle, title, nameof(EmptyTitle));
         SetProp(ref _emptyBody, body, nameof(EmptyBody));
@@ -968,7 +969,7 @@ public sealed class TrendsViewModel : ObservableObject
         var row = _main.SelectedRow ?? _main.LastSelectedRow;
         if (row is null)
         {
-        _main.SetStatus("Тренд: операция не выбрана — выберите операцию в «Обзоре периода» или «Операциях».");
+        _main.SetStatus("Тренд: операция не выбрана — выберите операцию в «Операциях».");
             return;
         }
         try
@@ -1112,7 +1113,7 @@ public sealed class TrendsViewModel : ObservableObject
         var visible = _tags.Where(t => t.IsVisible).ToList();
         if (visible.Count == 0)
         {
-            _main.SetStatus("Тренд: нет видимых тегов для чтения — включите теги в списке слева.");
+            _main.SetStatus("Тренд: нет видимых тегов для чтения — включите теги в панели тегов сверху.");
             return;
         }
         var pending = visible.Where(t => !IsLoadedOk(t)).ToList();
@@ -1194,7 +1195,8 @@ public sealed class TrendsViewModel : ObservableObject
             PiTrendResult result;
             try
             {
-                result = await _main.Pi.ReadTrendAsync(tagNames, _fullFrom, _fullTo, DefaultPointsPerTag, progress, cts.Token);
+                // Все архивные записи тегов за период тренда (без равномерной сетки и лимита 120 точек).
+                result = await _main.Pi.ReadTrendAllAsync(tagNames, _fullFrom, _fullTo, progress, cts.Token);
             }
             catch (OperationCanceledException)
             {
@@ -1350,17 +1352,17 @@ public sealed class TrendsViewModel : ObservableObject
     public string BuildEmptyHint()
     {
         var visible = _tags.Where(t => t.IsVisible).ToList();
-        if (visible.Count == 0) return "Нет выбранных тегов.\nВключите теги в списке слева — график построится по видимым тегам.";
+        if (visible.Count == 0) return "Нет выбранных тегов.\nВключите теги в панели тегов сверху — график построится по видимым тегам.";
         if (_providerError is not null) return "PI недоступен.\nПричина — в блоке замечаний под графиком; проверьте сервер PI в «Настройках».";
         if (_unexpectedError is not null) return "Не удалось прочитать тренд.\nПодробности — в блоке замечаний под графиком.";
         if (_isBusy) return "Чтение значений из PI…\nГрафик появится после первых прочитанных тегов.";
         if (visible.Any(t => _series.TryGetValue(t.Tag, out var s) && s.HasValues))
             return "Нет значений в выбранном окне.\nСбросьте масштаб или измените окно.";
         if (visible.Any(t => !string.IsNullOrWhiteSpace(t.Error) || (_series.TryGetValue(t.Tag, out var s) && !string.IsNullOrWhiteSpace(s.Error))))
-            return "Не удалось получить значения.\nПричины — в блоке замечаний и в списке тегов слева.";
+            return "Не удалось получить значения.\nПричины — в блоке замечаний и в панели тегов сверху.";
         if (visible.Any(IsLoadedOk))
             return "По видимым тегам нет значений за выбранный период.\nПроверьте теги или откройте другой период.";
-        return "Значения ещё не прочитаны.\nНажмите «Читать из PI» в панели слева — график построится по видимым тегам.";
+        return "Значения ещё не прочитаны.\nНажмите «Читать из PI» в панели тегов сверху — график построится по видимым тегам.";
     }
 
     // ------------------------------------------------------------------ readout курсора
@@ -1490,7 +1492,7 @@ public sealed class TrendsViewModel : ObservableObject
                 $"Тег {t.Tag}\n{t.Error}"));
         }
         if (errored.Count > 10)
-            items.Add(TrendMessageVm.Error($"… ещё {errored.Count - 10} ошибок чтения — подробности в списке тегов слева.", ""));
+            items.Add(TrendMessageVm.Error($"… ещё {errored.Count - 10} ошибок чтения — подробности в панели тегов сверху.", ""));
 
         var over = _tags.Where(t => t.OverLimit).ToList();
         if (over.Count > 0)
@@ -1529,10 +1531,10 @@ public sealed class TrendsViewModel : ObservableObject
         else text = "Обновить из PI";
 
         string tip;
-        if (visible.Count == 0) tip = "Включите хотя бы один тег в списке слева.";
+        if (visible.Count == 0) tip = "Включите хотя бы один тег в панели тегов сверху.";
         else if (pending > 0 && anyLoaded) tip = "Будут прочитаны только новые и ошибочные видимые теги; уже загруженные не перечитываются.";
-        else if (anyLoaded) tip = "Перечитать все видимые теги из PI (значения заменятся новыми).";
-        else tip = "Прочитать видимые теги из PI.";
+        else if (anyLoaded) tip = "Перечитать все видимые теги из PI — все архивные записи за период тренда.";
+        else tip = "Прочитать все архивные записи видимых тегов за период тренда.";
 
         SetProp(ref _readButtonText, text, nameof(ReadButtonText));
         SetProp(ref _readButtonToolTip, tip, nameof(ReadButtonToolTip));
@@ -1649,23 +1651,32 @@ public sealed class TrendsViewModel : ObservableObject
 
         if (cols.Count > 0)
         {
-            var times = cols.SelectMany(c => c.Series.Points.Select(p => p.RequestedAt)).Distinct().OrderBy(t => t).ToList();
+            // Все архивные записи видимых тегов: строки — объединение их моментов времени.
+            // В ячейке — последняя архивная запись тега не позже этого момента (как в readout
+            // под графиком); так таблица не превращается в «ёлочку» из прочерков, когда
+            // архивы разных тегов записаны в разные секунды.
+            var points = cols.Select(c => c.Series.Points.OrderBy(p => p.RequestedAt).ToList()).ToList();
+            var times = points.SelectMany(ps => ps.Select(p => p.RequestedAt)).Distinct().OrderBy(t => t).ToList();
+            var indexes = new int[cols.Count];
+            Array.Fill(indexes, -1);
             var staleAfter = TimeSpan.FromMinutes(Math.Max(1, _main.StaleAfterMinutes));
             for (var r = 0; r < times.Count; r++)
             {
                 var time = times[r];
                 var cells = new List<TrendTableCellVm>(cols.Count);
-                foreach (var (tag, series) in cols)
+                for (var ci = 0; ci < cols.Count; ci++)
                 {
-                    PiPoint? match = null;
-                    foreach (var p in series.Points)
-                        if (p.RequestedAt == time) { match = p; break; }
+                    var (tag, _) = cols[ci];
+                    var tagPoints = points[ci];
+                    while (indexes[ci] + 1 < tagPoints.Count && tagPoints[indexes[ci] + 1].RequestedAt <= time)
+                        indexes[ci]++;
+                    PiPoint? match = indexes[ci] >= 0 ? tagPoints[indexes[ci]] : null;
                     var has = match is { Value: { } mv } && double.IsFinite(mv);
                     var text = has ? Num.Mass(match!.Value) : "—";
                     string tip;
                     if (match is null)
                     {
-                        tip = $"{tag.Tag}\n{time:dd.MM.yyyy HH:mm:ss}\nточки на эту метку времени нет";
+                        tip = $"{tag.Tag}\n{time:dd.MM.yyyy HH:mm:ss}\nархивных записей к этому моменту ещё нет";
                     }
                     else if (!has)
                     {
@@ -1674,16 +1685,20 @@ public sealed class TrendsViewModel : ObservableObject
                     else
                     {
                         tip = $"{tag.Tag}\n{time:dd.MM.yyyy HH:mm:ss}\n{Num.Mass(match.Value)} т";
-                        if (match.Timestamp is { } actual && (actual - time).Duration() > TimeSpan.FromSeconds(1))
+                        if (match.RequestedAt != time)
+                        {
+                            tip += $"\nпоследняя архивная запись: {match.RequestedAt:dd.MM.yyyy HH:mm:ss}";
+                        }
+                        if (match.Timestamp is { } actual && (actual - match.RequestedAt).Duration() > TimeSpan.FromSeconds(1))
                         {
                             tip += $"\nфакт. время архива: {actual:dd.MM.yyyy HH:mm:ss}";
-                            if (time - actual > staleAfter) tip += " (устарело)";
+                            if (match.RequestedAt - actual > staleAfter) tip += " (устарело)";
                         }
                     }
                     cells.Add(new TrendTableCellVm(text, has ? TrendBrushes.Ink : TrendBrushes.Faint, tip, tagWidth));
                 }
                 var timeText = time.ToString("dd.MM.yyyy HH:mm:ss", Ru);
-                _tableRows.Add(new TrendTableRowVm(timeText, "Запрошенное время выборки: " + timeText, cells, r % 2 == 0 ? TrendBrushes.RowEven : TrendBrushes.RowOdd));
+                _tableRows.Add(new TrendTableRowVm(timeText, "Момент архивной записи: " + timeText, cells, r % 2 == 0 ? TrendBrushes.RowEven : TrendBrushes.RowOdd));
             }
         }
 
@@ -1710,15 +1725,15 @@ public sealed class TrendsViewModel : ObservableObject
     private string BuildNoTableHint()
     {
         var visible = _tags.Where(t => t.IsVisible).ToList();
-        if (visible.Count == 0) return "Нет видимых тегов — включите теги в списке слева.";
+        if (visible.Count == 0) return "Нет видимых тегов — включите теги в панели сверху.";
         if (_isBusy) return "Чтение значений из PI…";
         if (visible.Any(t => _series.TryGetValue(t.Tag, out var s) && s.HasValues))
             return "Нет значений по видимым тегам.";
         if (visible.Any(t => !string.IsNullOrWhiteSpace(t.Error)))
-            return "Не удалось прочитать значения — подробности в замечаниях выше и в списке тегов слева.";
+            return "Не удалось прочитать значения — подробности в замечаниях выше и в панели тегов сверху.";
         if (visible.Any(IsLoadedOk))
             return "По видимым тегам нет значений за выбранный период.";
-        return "Значения ещё не прочитаны. Нажмите «Читать из PI» в панели слева — таблица заполнится по видимым тегам.";
+        return "Значения ещё не прочитаны. Нажмите «Читать из PI» в панели тегов сверху — таблица заполнится по видимым тегам.";
     }
 
     /// <summary>Wide-CSV: «Время;тег1;тег2;…» по видимым загруженным тегам с данными. null — экспортировать нечего.</summary>
@@ -1732,7 +1747,12 @@ public sealed class TrendsViewModel : ObservableObject
             cols.Add((t, s));
         }
         if (cols.Count == 0) return null;
-        var times = cols.SelectMany(c => c.Series.Points.Select(p => p.RequestedAt)).Distinct().OrderBy(t => t).ToList();
+        // Как и в таблице: все моменты архивных записей видимых тегов; значение тега —
+        // последняя архивная запись не позже момента (полный архив не теряется).
+        var points = cols.Select(c => c.Series.Points.OrderBy(p => p.RequestedAt).ToList()).ToList();
+        var times = points.SelectMany(ps => ps.Select(p => p.RequestedAt)).Distinct().OrderBy(t => t).ToList();
+        var indexes = new int[cols.Count];
+        Array.Fill(indexes, -1);
         var headers = new List<string>(cols.Count + 1) { "Время" };
         headers.AddRange(cols.Select(c => c.Tag.Tag));
         var rows = new List<IReadOnlyList<string?>>(times.Count);
@@ -1742,9 +1762,10 @@ public sealed class TrendsViewModel : ObservableObject
             row[0] = Csv.Date(time);
             for (var i = 0; i < cols.Count; i++)
             {
-                PiPoint? match = null;
-                foreach (var p in cols[i].Series.Points)
-                    if (p.RequestedAt == time) { match = p; break; }
+                var tagPoints = points[i];
+                while (indexes[i] + 1 < tagPoints.Count && tagPoints[indexes[i] + 1].RequestedAt <= time)
+                    indexes[i]++;
+                PiPoint? match = indexes[i] >= 0 ? tagPoints[indexes[i]] : null;
                 row[i + 1] = match is null ? "" : Csv.Number(match.Value);
             }
             rows.Add(row);

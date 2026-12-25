@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -100,7 +101,12 @@ internal sealed class PiSdkComPiReader : IPiPointReader
 
     private const short VtEmpty = 0, VtNull = 1, VtI4 = 3, VtR8 = 5, VtDate = 7, VtBstr = 8, VtDispatch = 9, VtError = 10, VtUnknown = 13;
     private const int DispEParamNotFound = unchecked((int)0x80020004);
+    private const int DispEMemberNotFound = unchecked((int)0x80020003);
+    private const int DispEException = unchecked((int)0x80020009);
     private static int VariantSize => IntPtr.Size == 8 ? 24 : 16;
+
+    [DllImport("oleaut32.dll", PreserveSig = true)]
+    private static extern int VariantClear(IntPtr pvarg);
 
     private static void WriteVariant(IntPtr ptr, short vt, double d = 0, int i = 0, IntPtr? ptrValue = null)
     {
@@ -276,11 +282,7 @@ internal sealed class PiSdkComPiReader : IPiPointReader
     {
         try
         {
-            dynamic points = _points;
-            dynamic? point = points[tag];
-            if (point is null) throw new PiException("тег не найден: " + tag);
-            dynamic dataDynamic = point.Data;
-            object data = (object)dataDynamic;
+            object data = ResolveData(tag);
 
             object? value = null;
             string? vtableError = null;
@@ -322,6 +324,380 @@ internal sealed class PiSdkComPiReader : IPiPointReader
         }
     }
 
+    /// <summary>
+    /// Достать PIData тега так же, как в проверенном <see cref="ReadCore"/>:
+    /// PIPoints → point = points[tag] → data = point.Data. Ошибки оборачиваются в PiException.
+    /// </summary>
+    private object ResolveData(string tag)
+    {
+        try
+        {
+            dynamic points = _points;
+            dynamic? point = points[tag];
+            if (point is null) throw new PiException("тег не найден: " + tag);
+            dynamic dataDynamic = point.Data;
+            object data = (object)dataDynamic;
+            if (data is null) throw new PiException("PIData недоступен для тега: " + tag);
+            return data;
+        }
+        catch (PiException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            throw new PiException("PI SDK COM: " + PiDiagnostics.Flatten(ex), ex);
+        }
+    }
+
+    // ------------------------------------------------------------------ архивный диапазон
+
+    /// <summary>
+    /// Прочитать ВСЕ архивные записи тега за [from, to] через PI SDK COM:
+    /// <c>PIData.RecordedValues(from, to, boundary...)</c> → коллекция PIValues.
+    /// Вызов идёт сырым IDispatch::Invoke (dispId из GetIDsOfNames("RecordedValues")) с
+    /// перебором осмысленных сигнатур: (from,to,boundary), (from,to), (from,to,boundary,null),
+    /// (from,to,boundary,0); boundary — сначала значения enum PISDK.PIBoundaryTypeConstants
+    /// (Outside, Inside, …), затем 1,2,0,3,4; время — VT_DATE (OA) и строка
+    /// "dd.MM.yyyy HH:mm:ss". Первый успешный вызов, вернувший коллекцию (даже пустую),
+    /// используется; если ни один не сработал — ошибка со списком попыток в PiSeries.Error.
+    /// Коллекция обходится как IEnumerable, иначе Count + Item(i) через reflection, иначе
+    /// сырой IDispatch (1-based, затем 0-based). Время архивной записи обязательно
+    /// (TimeStamp/Timestamp), значение — ReadNumericValue; записи без времени/значения
+    /// пропускаются. Результат отсортирован, без дублей, отфильтрован по [from, to].
+    /// Никогда не бросает исключений: ошибка тега/сервера/метода — в PiSeries.Error.
+    /// </summary>
+    public PiSeries ReadRange(string tag, DateTime from, DateTime to)
+    {
+        var requestedTag = (tag ?? "").Trim();
+        if (requestedTag.Length == 0)
+            return new PiSeries { Tag = requestedTag, Error = "тег не задан" };
+
+        try
+        {
+            var data = ResolveData(requestedTag);
+            var items = ReadRecordedValues(data, from, to);
+            var points = PiArchiveRange.ToPoints(
+                items, from, to, out var missingTime, out var inRangeWithTime, out var missingValue, out var failed);
+            if (points.Count == 0)
+            {
+                var emptyError = PiArchiveRange.BuildEmptyError(
+                    items.Count, missingTime, inRangeWithTime, missingValue, failed);
+                if (emptyError is not null)
+                    return new PiSeries { Tag = requestedTag, Error = "PI SDK COM: " + emptyError };
+            }
+            var series = new PiSeries { Tag = requestedTag };
+            series.Points.AddRange(points);
+            return series;
+        }
+        catch (PiException ex)
+        {
+            return new PiSeries { Tag = requestedTag, Error = ex.Message };
+        }
+        catch (Exception ex)
+        {
+            return new PiSeries { Tag = requestedTag, Error = "PI SDK COM: " + PiDiagnostics.Flatten(ex) };
+        }
+    }
+
+    private static List<object> ReadRecordedValues(object data, DateTime from, DateTime to)
+    {
+        var errors = new List<string>();
+        foreach (var attempt in BuildRecordedValueAttempts(from, to))
+        {
+            if (!TryInvokeDispatchMethod(data, "RecordedValues", attempt.Args, out var result, out var error))
+            {
+                errors.Add($"{attempt.Label}: {error}");
+                continue;
+            }
+            if (result is null)
+            {
+                errors.Add($"{attempt.Label}: метод вернул null");
+                continue;
+            }
+            if (!TryEnumerateComValues(result, out var items, out var enumerateError))
+            {
+                errors.Add($"{attempt.Label}: {enumerateError}");
+                continue;
+            }
+            return items;
+        }
+        throw new PiException("RecordedValues не вызвался: " + PiArchiveRange.Summarize(errors));
+    }
+
+    private static List<(string Label, object?[] Args)> BuildRecordedValueAttempts(DateTime from, DateTime to)
+    {
+        var boundaries = PiSdkConstants.BoundaryCandidates();
+        var formats = new (string Label, Func<DateTime, object> Convert)[]
+        {
+            ("VT_DATE", t => t),
+            ("BSTR", t => t.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture)),
+        };
+        var attempts = new List<(string Label, object?[] Args)>();
+        foreach (var format in formats)
+        {
+            var start = format.Convert(from);
+            var end = format.Convert(to);
+            // Основной вариант из VBA-примера OSIsoft: myTag.Data.RecordedValues(startTime, endTime, btOutside).
+            foreach (var boundary in boundaries)
+                attempts.Add(($"RecordedValues(from,to,{boundary}); {format.Label}", new object?[] { start, end, boundary }));
+            // Без boundary (необязательный аргумент).
+            attempts.Add(($"RecordedValues(from,to); {format.Label}", new object?[] { start, end }));
+            // С необязательным четвёртым аргументом: фильтр = null, затем числовой лимит 0.
+            foreach (var boundary in boundaries)
+                attempts.Add(($"RecordedValues(from,to,{boundary},null); {format.Label}", new object?[] { start, end, boundary, null }));
+            foreach (var boundary in boundaries)
+                attempts.Add(($"RecordedValues(from,to,{boundary},0); {format.Label}", new object?[] { start, end, boundary, 0 }));
+        }
+        return attempts;
+    }
+
+    private static bool TryEnumerateComValues(object collection, out List<object> items, out string error)
+    {
+        if (PiArchiveRange.TryEnumerate(collection, out items, out error))
+            return true;
+
+        // Reflection не справился (например, RCW без IEnumerable/Item в метаданных) — сырой IDispatch.
+        if (!TryReadComCount(collection, out var count))
+        {
+            if (string.IsNullOrEmpty(error)) error = "не удалось прочитать Count коллекции PIValues";
+            return false;
+        }
+        if (count == 0)
+        {
+            items = new List<object>();
+            error = "";
+            return true;
+        }
+
+        List<object>? fallback = null;
+        for (var baseIndex = 1; baseIndex >= 0; baseIndex--)
+        {
+            var candidate = new List<object>();
+            var ok = true;
+            for (var i = 0; i < count; i++)
+            {
+                if (!TryGetComItem(collection, baseIndex + i, out var item)) { ok = false; break; }
+                if (item is not null) candidate.Add(item);
+            }
+            if (!ok) continue;
+            if (candidate.Count == count) { items = candidate; error = ""; return true; }
+            fallback ??= candidate;
+        }
+        if (fallback is not null) { items = fallback; error = ""; return true; }
+        error = $"не удалось прочитать элементы PIValues через IDispatch (Count={count})";
+        return false;
+    }
+
+    private static bool TryReadComCount(object collection, out int count)
+    {
+        count = 0;
+        foreach (var flags in new[] { 2, 3 })
+        {
+            if (!TryInvokeRaw(collection, "Count", Array.Empty<object?>(), flags, out var raw, out _, out _)) continue;
+            if (raw is null) continue;
+            try
+            {
+                var value = Convert.ToInt32(raw, CultureInfo.InvariantCulture);
+                if (value >= 0) { count = value; return true; }
+            }
+            catch
+            {
+                // пробуем следующий вариант
+            }
+        }
+        return false;
+    }
+
+    private static bool TryGetComItem(object collection, int index, out object? item)
+    {
+        item = null;
+        var args = new object?[] { index };
+        foreach (var flags in new[] { 2, 3, 1 })
+            if (TryInvokeRaw(collection, "Item", args, flags, out item, out _, out _))
+                return true;
+        return TryInvokeRaw(collection, "get_Item", args, 1, out item, out _, out _);
+    }
+
+    private static bool TryInvokeDispatchMethod(object target, string member, object?[] args, out object? result, out string error)
+    {
+        if (TryInvokeRaw(target, member, args, 1, out result, out error, out var hr)) return true;
+        if (hr == DispEMemberNotFound)
+        {
+            // Некоторые IDispatch-серверы отдают параметризованные методы только с combined flags.
+            var first = error;
+            if (TryInvokeRaw(target, member, args, 3, out result, out error, out _)) return true;
+            error = first + "; wFlags=3: " + error;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Сырой вызов IDispatch::Invoke по имени члена: аргументы пишутся в rgvarg в обратном
+    /// порядке (как требует IDispatch), поддерживаются DateTime (VT_DATE/OA), string (VT_BSTR),
+    /// int (VT_I4) и null (VT_NULL). Результат — RCW для VT_DISPATCH/VT_UNKNOWN, иначе
+    /// Marshal.GetObjectForNativeVariant с VariantClear. Исключений не бросает.
+    /// </summary>
+    private static bool TryInvokeRaw(
+        object target, string member, object?[] args, int wFlags,
+        out object? result, out string error, out int hresult)
+    {
+        result = null;
+        error = "";
+        hresult = 0;
+
+        IDispatchRaw? dispatch;
+        try
+        {
+            dispatch = target as IDispatchRaw;
+            if (dispatch is null)
+            {
+                var unk = Marshal.GetIUnknownForObject(target);
+                try { dispatch = (IDispatchRaw)Marshal.GetTypedObjectForIUnknown(unk, typeof(IDispatchRaw)); }
+                finally { Marshal.Release(unk); }
+            }
+        }
+        catch (Exception ex)
+        {
+            error = "объект не поддерживает IDispatch: " + PiDiagnostics.Flatten(ex);
+            return false;
+        }
+
+        var iidNull = Guid.Empty;
+        int dispid;
+        try
+        {
+            var hrId = dispatch.GetIDsOfNames(ref iidNull, new[] { member }, 1, 0x0409, out dispid);
+            if (hrId < 0)
+            {
+                hresult = hrId;
+                error = $"GetIDsOfNames({member}): {HrText(hrId)}";
+                return false;
+            }
+        }
+        catch (Exception ex)
+        {
+            error = $"GetIDsOfNames({member}): {PiDiagnostics.Flatten(ex)}";
+            return false;
+        }
+
+        var bstrs = new List<IntPtr>();
+        IntPtr argsMem = IntPtr.Zero, resultMem = IntPtr.Zero, excepMem = IntPtr.Zero;
+        try
+        {
+            var count = args.Length;
+            if (count > 0)
+            {
+                argsMem = Marshal.AllocHGlobal(VariantSize * count);
+                for (var i = 0; i < count; i++)
+                {
+                    // IDispatch::Invoke принимает rgvarg в обратном порядке: последний аргумент первым.
+                    var arg = args[count - 1 - i];
+                    var ptr = argsMem + i * VariantSize;
+                    switch (arg)
+                    {
+                        case null:
+                            WriteVariant(ptr, VtNull);
+                            break;
+                        case DateTime dt:
+                            WriteVariant(ptr, VtDate, d: dt.ToOADate());
+                            break;
+                        case string s:
+                            var bstr = Marshal.StringToBSTR(s);
+                            bstrs.Add(bstr);
+                            WriteVariant(ptr, VtBstr, ptrValue: bstr);
+                            break;
+                        case int iv:
+                            WriteVariant(ptr, VtI4, i: iv);
+                            break;
+                        default:
+                            error = "неподдерживаемый тип аргумента: " + arg.GetType().Name;
+                            return false;
+                    }
+                }
+            }
+
+            resultMem = Marshal.AllocHGlobal(VariantSize);
+            for (var k = 0; k < VariantSize; k++) Marshal.WriteByte(resultMem, k, 0);
+            excepMem = Marshal.AllocHGlobal(IntPtr.Size * 8);
+            for (var k = 0; k < IntPtr.Size * 8; k++) Marshal.WriteByte(excepMem, k, 0);
+
+            var dp = new DispParams { rgvarg = argsMem, rgdispidNamedArgs = IntPtr.Zero, cArgs = count, cNamedArgs = 0 };
+            var hr = dispatch.Invoke(dispid, ref iidNull, 0x0409, wFlags, ref dp, resultMem, excepMem, out var argErr);
+            if (hr < 0)
+            {
+                hresult = hr;
+                var extra = ExtractExceptionDescription(hr, excepMem);
+                error = $"{HrText(hr)} (argErr={argErr}, args={count}, wFlags={wFlags})" + (extra.Length > 0 ? ": " + extra : "");
+                return false;
+            }
+
+            var vt = Marshal.ReadInt16(resultMem, 0);
+            if (vt == VtEmpty || vt == VtNull) { result = null; return true; }
+            if (vt == VtDispatch || vt == VtUnknown)
+            {
+                var p = IntPtr.Size == 8 ? Marshal.ReadIntPtr(resultMem, 8) : new IntPtr(Marshal.ReadInt32(resultMem, 8));
+                if (p == IntPtr.Zero) { result = null; return true; }
+                try { result = Marshal.GetObjectForIUnknown(p); }
+                finally { Marshal.Release(p); }
+                return true;
+            }
+            if (vt == VtError)
+            {
+                var scode = Marshal.ReadInt32(resultMem, 8);
+                hresult = scode;
+                error = "результат VT_ERROR: " + HrText(scode);
+                return false;
+            }
+            try
+            {
+                result = Marshal.GetObjectForNativeVariant(resultMem);
+                VariantClear(resultMem);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = $"результат не преобразован (vt={vt}): {PiDiagnostics.Flatten(ex)}";
+                result = null;
+                return false;
+            }
+        }
+        catch (Exception ex)
+        {
+            error = PiDiagnostics.Flatten(ex);
+            return false;
+        }
+        finally
+        {
+            foreach (var bstr in bstrs)
+            {
+                try { Marshal.FreeBSTR(bstr); } catch { /* не критично */ }
+            }
+            if (argsMem != IntPtr.Zero) Marshal.FreeHGlobal(argsMem);
+            if (resultMem != IntPtr.Zero) Marshal.FreeHGlobal(resultMem);
+            if (excepMem != IntPtr.Zero) Marshal.FreeHGlobal(excepMem);
+        }
+    }
+
+    private static string ExtractExceptionDescription(int hr, IntPtr excepMem)
+    {
+        if (hr != DispEException || excepMem == IntPtr.Zero) return "";
+        try
+        {
+            // EXCEPINFO: bstrDescription на смещении 16 (x64) / 8 (x86).
+            var offset = IntPtr.Size == 8 ? 16 : 8;
+            var ptr = IntPtr.Size == 8 ? Marshal.ReadIntPtr(excepMem, offset) : new IntPtr(Marshal.ReadInt32(excepMem, offset));
+            if (ptr == IntPtr.Zero) return "";
+            var text = Marshal.PtrToStringBSTR(ptr) ?? "";
+            try { Marshal.FreeBSTR(ptr); } catch { /* не критично */ }
+            return text.Trim();
+        }
+        catch
+        {
+            return "";
+        }
+    }
+
     public void Dispose()
     {
         // COM-объекты освободит GC (как в legacy); поля _pisdk/_server/_points удерживают RCW.
@@ -348,5 +724,57 @@ internal static class PiSdkConstants
             // interop-сборки нет — берём известное значение enum PI SDK
         }
         return 1;
+    }
+
+    /// <summary>
+    /// Кандидаты значения enum PIBoundaryTypeConstants для <c>PIData.RecordedValues</c>.
+    /// Если Interop-сборка PISDK доступна, сначала идут реальные значения enum по именам
+    /// (Outside, затем Inside, затем остальные), затем известные 1, 2, 0, 3, 4 (1 — вероятный
+    /// btOutside из VBA-примера; на всякий случай перебираются и соседние значения).
+    /// </summary>
+    public static IReadOnlyList<int> BoundaryCandidates()
+    {
+        var result = new List<int>();
+        void Add(int value)
+        {
+            if (!result.Contains(value)) result.Add(value);
+        }
+
+        try
+        {
+            var interop = Assembly.Load("PISDK");
+            var enumType = interop.GetType("PISDK.PIBoundaryTypeConstants");
+            if (enumType is null || !enumType.IsEnum)
+            {
+                try
+                {
+                    enumType = interop.GetTypes().FirstOrDefault(t =>
+                        t.IsEnum && t.Name.Contains("Boundary", StringComparison.OrdinalIgnoreCase));
+                }
+                catch (ReflectionTypeLoadException ex)
+                {
+                    enumType = ex.Types.Where(t => t is not null)
+                        .FirstOrDefault(t => t!.IsEnum && t.Name.Contains("Boundary", StringComparison.OrdinalIgnoreCase));
+                }
+            }
+            if (enumType is not null && enumType.IsEnum)
+            {
+                var names = Enum.GetNames(enumType);
+                foreach (var needle in new[] { "outside", "inside" })
+                {
+                    foreach (var name in names.Where(n => n.Contains(needle, StringComparison.OrdinalIgnoreCase)))
+                        Add(Convert.ToInt32(Enum.Parse(enumType, name), CultureInfo.InvariantCulture));
+                }
+                foreach (var name in names)
+                    Add(Convert.ToInt32(Enum.Parse(enumType, name), CultureInfo.InvariantCulture));
+            }
+        }
+        catch
+        {
+            // interop-сборки нет — берём известные значения enum PI SDK
+        }
+
+        foreach (var fallback in new[] { 1, 2, 0, 3, 4 }) Add(fallback);
+        return result;
     }
 }

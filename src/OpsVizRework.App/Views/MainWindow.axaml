@@ -13,12 +13,6 @@
       <!-- Логотип и название в шапке убраны: навигация по центру, справа — статус и настройки. -->
       <Grid Margin="18,0">
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
-          <Button x:Name="NavOverview" Classes="nav-tab" Click="NavOverview_Click" ToolTip.Tip="Сводка за выбранный период и очередь операций для разбора">
-            <StackPanel Orientation="Horizontal" Spacing="7">
-              <PathIcon Data="{StaticResource IconDashboard}" Width="15" Height="15" />
-              <TextBlock Text="Обзор периода" VerticalAlignment="Center" />
-            </StackPanel>
-          </Button>
           <Button x:Name="NavOperations" Classes="nav-tab" Click="NavOperations_Click" ToolTip.Tip="Все операции выбранного периода: поиск, фильтры, отметки, экспорт">
             <StackPanel Orientation="Horizontal" Spacing="7">
               <PathIcon Data="{StaticResource IconList}" Width="15" Height="15" />

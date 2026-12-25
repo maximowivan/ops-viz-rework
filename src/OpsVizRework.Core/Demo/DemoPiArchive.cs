@@ -24,6 +24,9 @@ public sealed class DemoPiArchive
     public const string ResetTag = DemoNames.TagUnit1120Out;
     public const string StaleTag = DemoNames.TagTank1190;
 
+    /// <summary>Шаг равномерной сетки синтетических архивных записей <see cref="ReadRange"/> — 1 минута.</summary>
+    public const int ArchiveStepSeconds = 60;
+
     private readonly record struct Segment(DateTime From, DateTime To, double FromValue, double ToValue)
     {
         public double Interpolate(DateTime moment)
@@ -226,6 +229,55 @@ public sealed class DemoPiArchive
             Value = value,
             ArchiveTime = archiveTime
         };
+    }
+
+    /// <summary>
+    /// Синтетические архивные записи тега за [from, to] включительно (новый путь «все значения
+    /// из архива за период»). Детерминированный набор: равномерная сетка с шагом
+    /// <see cref="ArchiveStepSeconds"/> (1 минута) от from до to, границы from/to точно,
+    /// плюс ключевые моменты — <see cref="ResetAt"/> − 1 с и <see cref="ResetAt"/> (чтобы
+    /// <c>TrendChart.DetectResets</c> видел падение 350→0), <see cref="ShiftStart"/> и
+    /// <see cref="ShiftEnd"/>, если они попадают в диапазон. Значение — <see cref="Curve.ValueAt"/>,
+    /// RequestedAt = Timestamp = время записи. Записи по возрастанию времени, без дублей.
+    /// Устаревание (<see cref="StaleTag"/>) — свойство запрошенного момента в <see cref="ReadAt"/>,
+    /// а не архива: здесь у записей фактическое время. Неизвестный/пустой тег →
+    /// PiSeries.Error = <see cref="UnknownTagError"/>, Points пуст. to &lt; from → пустые Points
+    /// без ошибки. Для широкого окна (сутки) записей больше 120.
+    /// </summary>
+    public PiSeries ReadRange(string tag, DateTime from, DateTime to)
+    {
+        var trimmed = (tag ?? "").Trim();
+        if (trimmed.Length == 0 || !_curves.TryGetValue(trimmed, out var curve))
+            return new PiSeries { Tag = trimmed, Error = UnknownTagError };
+
+        var series = new PiSeries { Tag = curve.Tag };
+        if (to < from) return series;
+
+        var times = new SortedSet<DateTime>();
+        var step = TimeSpan.FromSeconds(ArchiveStepSeconds);
+        var moment = from;
+        while (moment <= to)
+        {
+            times.Add(moment);
+            if (to - moment < step) break;
+            moment = moment.Add(step);
+        }
+        times.Add(to);
+
+        // Ключевые моменты: до/после сброса сумматора и границы смены (если внутри окна).
+        var keys = new[]
+        {
+            ResetAt.AddSeconds(-1),
+            ResetAt,
+            ShiftStart,
+            ShiftEnd,
+        };
+        foreach (var key in keys)
+            if (key >= from && key <= to) times.Add(key);
+
+        foreach (var time in times)
+            series.Points.Add(new PiPoint(time, time, curve.ValueAt(time)));
+        return series;
     }
 
     /// <summary>Отладочное представление значения без метаданных архива; неизвестный тег → null.</summary>

@@ -2,7 +2,6 @@ namespace OpsVizRework.ViewModels;
 
 public enum AppPage
 {
-    Overview,
     Operations,
     Schema,
     Trends
@@ -22,4 +21,3 @@ public sealed record TrendRequest(
     string Title,
     string? OperationKey = null,
     string? Subtitle = null);
-

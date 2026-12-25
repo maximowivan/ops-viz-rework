@@ -277,3 +277,239 @@ public static class PiDiagnostics
         }
     }
 }
+
+/// <summary>
+/// Общие вспомогательные функции архивного чтения диапазона для AF SDK и PI SDK COM:
+/// перечисление возвращённой коллекции (PIValues/AFValues) и превращение её элементов
+/// в <see cref="PiPoint"/>: только записи с временем и числовым значением, сортировка по
+/// времени, удаление дублей, фильтр [from, to] включительно.
+/// </summary>
+internal static class PiArchiveRange
+{
+    /// <summary>
+    /// Перечислить коллекцию записей: необобщённый IEnumerable, IEnumerable&lt;T&gt;,
+    /// либо Count + Item(i) через reflection (сначала 1-based, затем 0-based).
+    /// Null-элементы пропускаются. Не бросает исключений: причина в error.
+    /// </summary>
+    public static bool TryEnumerate(object? collection, out List<object> items, out string error)
+    {
+        items = new List<object>();
+        error = "";
+        if (collection is null) { error = "коллекция не получена (null)"; return false; }
+        if (collection is string) { error = "ожидалась коллекция записей, получена строка"; return false; }
+
+        if (collection is System.Collections.IEnumerable enumerable)
+        {
+            try
+            {
+                foreach (var item in enumerable)
+                    if (item is not null) items.Add(item);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = "ошибка перечисления: " + PiDiagnostics.Flatten(ex);
+                items.Clear();
+            }
+        }
+
+        // IEnumerable<T>, не реализующий необобщённый IEnumerable.
+        var genericEnumerable = collection.GetType().GetInterfaces()
+            .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>));
+        if (genericEnumerable is not null)
+        {
+            System.Collections.IEnumerator? nonGeneric = null;
+            try
+            {
+                var enumerator = genericEnumerable.GetMethod("GetEnumerator")?.Invoke(collection, null);
+                nonGeneric = enumerator as System.Collections.IEnumerator;
+                if (nonGeneric is not null)
+                {
+                    while (nonGeneric.MoveNext())
+                        if (nonGeneric.Current is { } current) items.Add(current);
+                    return true;
+                }
+                if (enumerator is not null)
+                {
+                    var moveNext = enumerator.GetType().GetMethod("MoveNext", Type.EmptyTypes);
+                    var currentProp = enumerator.GetType().GetProperty("Current");
+                    if (moveNext is not null && currentProp is not null)
+                    {
+                        while (moveNext.Invoke(enumerator, null) is true)
+                        {
+                            var current = currentProp.GetValue(enumerator);
+                            if (current is not null) items.Add(current);
+                        }
+                        return true;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                error = "ошибка перечисления: " + PiDiagnostics.Flatten(ex);
+                items.Clear();
+            }
+            finally
+            {
+                try { (nonGeneric as IDisposable)?.Dispose(); } catch { /* не критично */ }
+            }
+        }
+
+        // Коллекции без IEnumerable: Count + Item(i); сначала 1-based, затем 0-based.
+        if (TryReadCountReflection(collection, out var count) && count >= 0)
+        {
+            if (count == 0) return true;
+            List<object>? fallback = null;
+            for (var baseIndex = 1; baseIndex >= 0; baseIndex--)
+            {
+                var candidate = new List<object>();
+                var ok = true;
+                string? itemError = null;
+                for (var i = 0; i < count; i++)
+                {
+                    if (!TryGetItemReflection(collection, baseIndex + i, out var item, out itemError))
+                    {
+                        ok = false;
+                        break;
+                    }
+                    if (item is not null) candidate.Add(item);
+                }
+                if (!ok) { error = itemError ?? "не удалось прочитать элемент коллекции"; continue; }
+                if (candidate.Count == count) { items = candidate; error = ""; return true; }
+                fallback ??= candidate;
+            }
+            if (fallback is not null) { items = fallback; error = ""; return true; }
+        }
+
+        if (string.IsNullOrEmpty(error)) error = "не удалось перечислить элементы коллекции";
+        return false;
+    }
+
+    private static bool TryReadCountReflection(object collection, out int count)
+    {
+        count = 0;
+        var type = collection.GetType();
+        var flagSets = new[]
+        {
+            System.Reflection.BindingFlags.GetProperty | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance,
+            System.Reflection.BindingFlags.GetProperty,
+            System.Reflection.BindingFlags.GetProperty | System.Reflection.BindingFlags.InvokeMethod | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance,
+        };
+        foreach (var flags in flagSets)
+        {
+            try
+            {
+                var raw = type.InvokeMember("Count", flags, null, collection, null);
+                if (raw is null or DBNull) continue;
+                var value = Convert.ToInt32(raw, CultureInfo.InvariantCulture);
+                if (value >= 0) { count = value; return true; }
+            }
+            catch
+            {
+                // пробуем следующий вариант
+            }
+        }
+        return false;
+    }
+
+    private static bool TryGetItemReflection(object collection, int index, out object? item, out string error)
+    {
+        item = null;
+        error = "";
+        var type = collection.GetType();
+        var args = new object[] { index };
+        var flagSets = new[]
+        {
+            System.Reflection.BindingFlags.GetProperty | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance,
+            System.Reflection.BindingFlags.GetProperty,
+            System.Reflection.BindingFlags.GetProperty | System.Reflection.BindingFlags.InvokeMethod | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance,
+            System.Reflection.BindingFlags.InvokeMethod | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance,
+        };
+        foreach (var flags in flagSets)
+        {
+            try
+            {
+                item = type.InvokeMember("Item", flags, null, collection, args);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = $"Item({index}): {PiDiagnostics.Flatten(ex.GetBaseException())}";
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Собрать точки из перечисленных PIValue/AFValue: время архивной записи обязательно
+    /// (TimeStamp, затем Timestamp), значение — через <see cref="PiDiagnostics.ReadNumericValue"/>;
+    /// записи без времени/значения пропускаются со счётчиками. Результат отсортирован по
+    /// времени, дубли по времени удалены (остаётся первая запись), диапазон [from, to] включительно.
+    /// RequestedAt = Timestamp = фактическое время архивной записи.
+    /// </summary>
+    public static List<PiPoint> ToPoints(
+        IReadOnlyList<object> items,
+        DateTime from,
+        DateTime to,
+        out int missingTime,
+        out int inRangeWithTime,
+        out int missingValue,
+        out int failed)
+    {
+        missingTime = 0;
+        inRangeWithTime = 0;
+        missingValue = 0;
+        failed = 0;
+        var raw = new List<PiPoint>(items.Count);
+        foreach (var item in items)
+        {
+            DateTime? time;
+            try { time = PiDiagnostics.ReadArchiveTime(item, "TimeStamp", "Timestamp"); }
+            catch { time = null; }
+            if (!time.HasValue) { missingTime++; continue; }
+            var moment = time.Value;
+            if (moment < from || moment > to) continue;
+            inRangeWithTime++;
+
+            double? value;
+            try { value = PiDiagnostics.ReadNumericValue(item); }
+            catch { failed++; continue; }
+            if (!value.HasValue) { missingValue++; continue; }
+
+            raw.Add(new PiPoint(moment, moment, value));
+        }
+
+        var result = new List<PiPoint>(raw.Count);
+        var seen = new HashSet<DateTime>();
+        foreach (var point in raw.OrderBy(p => p.RequestedAt)) // OrderBy стабилен
+            if (seen.Add(point.RequestedAt)) result.Add(point);
+        return result;
+    }
+
+    /// <summary>
+    /// Текст ошибки для непустой коллекции, из которой не получилось ни одной точки.
+    /// Null — если записи были, но все вне [from, to] (это не ошибка), либо коллекция пуста.
+    /// </summary>
+    public static string? BuildEmptyError(int itemCount, int missingTime, int inRangeWithTime, int missingValue, int failed)
+    {
+        if (itemCount == 0) return null;
+        if (missingTime == itemCount)
+            return $"не удалось прочитать время архивной записи (TimeStamp/Timestamp) ни у одной из {itemCount} записей";
+        if (inRangeWithTime > 0)
+            return $"в диапазон попали {inRangeWithTime} записей, но ни одна не дала числового значения "
+                   + $"(без значения: {missingValue}, ошибок чтения значения: {failed}, без времени: {missingTime})";
+        if (missingTime > 0)
+            return $"не удалось прочитать время архивной записи у {missingTime} из {itemCount} записей "
+                   + "(у остальных время вне диапазона)";
+        return null;
+    }
+
+    /// <summary>Кратко склеить ошибки попыток вызова метода (уникальные, с ограничением длины).</summary>
+    public static string Summarize(IReadOnlyList<string> errors, int max = 8)
+    {
+        if (errors.Count == 0) return "нет попыток";
+        var distinct = errors.Distinct().ToList();
+        var shown = string.Join(" | ", distinct.Take(max));
+        return distinct.Count > max ? shown + $" | … ещё {distinct.Count - max}" : shown;
+    }
+}

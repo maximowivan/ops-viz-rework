@@ -10,7 +10,7 @@
       <Setter Property="Padding" Value="0" />
       <Setter Property="MinHeight" Value="22" />
       <Setter Property="MinWidth" Value="20" />
-      <Setter Property="Width" Value="21" />
+      <Setter Property="Width" Value="20" />
       <Setter Property="Height" Value="22" />
       <Setter Property="FontSize" Value="10" />
       <Setter Property="FontWeight" Value="SemiBold" />
@@ -131,44 +131,65 @@
       </StackPanel>
     </Grid>
 
-    <!-- Рабочая область: слева теги, справа график -->
-    <Grid Grid.Row="1" ColumnDefinitions="300,*">
-      <Border x:Name="SidebarCard" Grid.Column="0" Classes="card" ClipToBounds="True" IsVisible="{Binding HasRequest}">
-        <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
-          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="14,12,14,7">
-            <TextBlock Text="{Binding TagsHeader}" Classes="eyebrow" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="1" Text="{Binding VisibleSummary}" Classes="caption" VerticalAlignment="Center" FontSize="10.5" />
+    <!-- Рабочая область: сверху лента тегов на всю ширину, ниже — график и таблица на всю ширину -->
+    <Grid Grid.Row="1" RowDefinitions="Auto,*">
+      <Border x:Name="SidebarCard" Grid.Row="0" Classes="card" ClipToBounds="True" IsVisible="{Binding HasRequest}" Margin="0,0,0,10">
+        <Grid RowDefinitions="Auto,Auto,Auto">
+          <!-- Строка инструментов: заголовок, поиск, «Все»/«Снять», провайдер PI и чтение -->
+          <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="12,9,12,7">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <TextBlock Text="{Binding TagsHeader}" Classes="eyebrow" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding VisibleSummary}" Classes="caption" VerticalAlignment="Center" FontSize="10.5" />
+              <Border Width="1" Height="20" Background="{StaticResource BorderBrush2}" VerticalAlignment="Center" Margin="2,0" />
+              <Grid Width="256" VerticalAlignment="Center">
+                <TextBox x:Name="TagSearchBox" AutomationProperties.AutomationId="trends-search" AutomationProperties.Name="Поиск по тегам" Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Watermark="Поиск по тегам…"
+                         Padding="27,5,8,5" MinHeight="32" FontSize="12" />
+                <PathIcon Data="{StaticResource IconSearch}" Width="13" Height="13" Foreground="{StaticResource FaintBrush}"
+                          HorizontalAlignment="Left" VerticalAlignment="Center" Margin="9,0,0,0" IsHitTestVisible="False" />
+              </Grid>
+              <Button x:Name="ShowAllTagsButton" AutomationProperties.AutomationId="trends-tags-all" Classes="toolbar" Click="ShowAllTags_Click" Padding="10,4" MinHeight="30" FontSize="11.5" Content="Все"
+                      ToolTip.Tip="Показать все теги запроса на графике" />
+              <Button x:Name="HideAllTagsButton" AutomationProperties.AutomationId="trends-tags-none" Classes="toolbar" Click="HideAllTags_Click" Padding="10,4" MinHeight="30" FontSize="11.5" Content="Снять"
+                      ToolTip.Tip="Скрыть все теги (значения останутся загруженными)" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <StackPanel Orientation="Vertical" Spacing="0" VerticalAlignment="Center" MaxWidth="250" Margin="4,0,2,0">
+                <TextBlock Text="ПРОВАЙДЕР PI" Classes="eyebrow" FontSize="9.5" />
+                <TextBlock Text="{Binding ProviderLine}" Foreground="{Binding ProviderBrush}" FontSize="11" FontWeight="SemiBold"
+                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProviderToolTip}" />
+              </StackPanel>
+              <Button x:Name="ReadButton" AutomationProperties.AutomationId="trends-read" Classes="primary" Click="Read_Click" IsEnabled="{Binding CanRead}" ToolTip.Tip="{Binding ReadButtonToolTip}"
+                      HorizontalContentAlignment="Center" VerticalAlignment="Center" Padding="10,6" MinHeight="32">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource IconRefresh}" Width="14" Height="14" />
+                  <TextBlock Text="{Binding ReadButtonText}" VerticalAlignment="Center" FontWeight="SemiBold" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="CancelReadButton" AutomationProperties.AutomationId="trends-cancel-read" AutomationProperties.Name="Отменить чтение" Classes="toolbar" Click="CancelRead_Click" IsVisible="{Binding IsBusy}" IsEnabled="{Binding CanCancel}"
+                      Content="Стоп" ToolTip.Tip="Отменить чтение из PI (остановится после текущего тега)" Padding="9,5" MinHeight="30" VerticalAlignment="Center" />
+            </StackPanel>
           </Grid>
 
-          <Grid Grid.Row="1" Margin="12,0,12,8">
-            <TextBox x:Name="TagSearchBox" AutomationProperties.AutomationId="trends-search" AutomationProperties.Name="Поиск по тегам" Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Watermark="Поиск по тегам…"
-                     Padding="27,5,8,5" MinHeight="32" FontSize="12" />
-            <PathIcon Data="{StaticResource IconSearch}" Width="13" Height="13" Foreground="{StaticResource FaintBrush}"
-                      HorizontalAlignment="Left" VerticalAlignment="Center" Margin="9,0,0,0" IsHitTestVisible="False" />
-          </Grid>
-
-          <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,*" Margin="12,0,12,7">
-            <Button x:Name="ShowAllTagsButton" AutomationProperties.AutomationId="trends-tags-all" Classes="toolbar" Click="ShowAllTags_Click" Padding="9,3" MinHeight="25" FontSize="11.5" Content="Все"
-                    ToolTip.Tip="Показать все теги запроса на графике" />
-            <Button x:Name="HideAllTagsButton" Grid.Column="1" AutomationProperties.AutomationId="trends-tags-none" Classes="toolbar" Click="HideAllTags_Click" Padding="9,3" MinHeight="25" FontSize="11.5" Margin="5,0,0,0" Content="Снять"
-                    ToolTip.Tip="Скрыть все теги (значения останутся загруженными)" />
-            <TextBlock Grid.Column="2" Text="«глаз» — только этот тег" Classes="caption" FontSize="10" VerticalAlignment="Center" HorizontalAlignment="Right"
-                       Foreground="{StaticResource FaintBrush}" TextTrimming="CharacterEllipsis" />
-          </Grid>
-
-          <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="6,0,6,6">
-            <StackPanel>
+          <!-- Карточки тегов: горизонтальная лента в один ряд; при нехватке ширины — горизонтальный скролл -->
+          <Grid Grid.Row="1" Margin="12,0,12,4" MinHeight="86">
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Padding="4,0,4,6">
               <ItemsControl ItemsSource="{Binding FilteredTags}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Border Background="{Binding RowBackground}" BorderBrush="{Binding RowBorderBrush}" BorderThickness="1" CornerRadius="9"
-                            Padding="6,7,4,7" Margin="0,0,0,4">
+                    <Border Width="344" Height="80" Background="{Binding RowBackground}" BorderBrush="{Binding RowBorderBrush}" BorderThickness="1" CornerRadius="9"
+                            Padding="5,5,3,5" Margin="0,0,4,0">
                       <Grid ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="Auto,Auto">
                         <CheckBox Grid.Column="0" Grid.RowSpan="2" IsChecked="{Binding IsVisible, Mode=TwoWay}" VerticalAlignment="Top"
-                                  Margin="0,0,2,0" MinWidth="0" Padding="0" ToolTip.Tip="Показывать тег на графике" />
-                        <Border Grid.Column="1" Grid.RowSpan="2" Width="3" CornerRadius="2" Background="{Binding ColorBrush}" Margin="0,1,6,1" />
+                                  Margin="0" MinWidth="0" Padding="0" ToolTip.Tip="Показывать тег на графике" />
+                        <Border Grid.Column="1" Grid.RowSpan="2" Width="3" CornerRadius="2" Background="{Binding ColorBrush}" Margin="0,1,4,1" />
                         <StackPanel Grid.Column="2" Grid.Row="0" Orientation="Vertical" Spacing="2">
-                          <TextBlock Text="{Binding Tag}" Classes="mono" FontWeight="SemiBold" Foreground="{Binding NameBrush}" TextWrapping="Wrap"
+                          <TextBlock Text="{Binding Tag}" Classes="mono" FontWeight="SemiBold" Foreground="{Binding NameBrush}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
                                      ToolTip.Tip="{Binding TagToolTip}" FontSize="11" LineHeight="14.5" />
                           <StackPanel Orientation="Horizontal" Spacing="5">
                             <Border Background="{Binding RoleBackground}" CornerRadius="6" Padding="5,1" VerticalAlignment="Center">
@@ -179,7 +200,7 @@
                           <TextBlock Text="{Binding StatusText}" FontSize="10.5" Foreground="{Binding StatusBrush}" TextTrimming="CharacterEllipsis"
                                      ToolTip.Tip="{Binding StatusToolTip}" Margin="0,1,0,0" />
                         </StackPanel>
-                        <StackPanel Grid.Column="3" Grid.Row="0" Grid.RowSpan="2" Orientation="Horizontal" Spacing="1" VerticalAlignment="Top" Margin="4,0,0,0">
+                        <StackPanel Grid.Column="3" Grid.Row="0" Grid.RowSpan="2" Orientation="Horizontal" Spacing="1" VerticalAlignment="Top" Margin="2,0,0,0">
                           <StackPanel Orientation="Horizontal" Spacing="0" IsVisible="{Binding CanChangeAxis}">
                             <Button Classes="axis-btn" Classes.active="{Binding IsLeftAxis}" Click="AxisLeft_Click" Content="Л" ToolTip.Tip="Левая ось Y" />
                             <Button Classes="axis-btn" Classes.active="{Binding IsRightAxis}" Click="AxisRight_Click" Content="П" ToolTip.Tip="Правая ось Y" />
@@ -193,43 +214,33 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-              <TextBlock Text="{Binding FilteredEmptyText}" Classes="caption" TextWrapping="Wrap" Margin="8,10,8,8" IsVisible="{Binding NoFilteredTags}" />
-            </StackPanel>
-          </ScrollViewer>
+            </ScrollViewer>
+            <TextBlock Text="{Binding FilteredEmptyText}" Classes="caption" TextWrapping="Wrap" Margin="8,0,8,0" IsVisible="{Binding NoFilteredTags}"
+                       VerticalAlignment="Center" HorizontalAlignment="Left" />
+          </Grid>
 
-          <Border Grid.Row="4" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,1,0,0" Padding="12,9,12,11"
+          <!-- Строка состояния: сводка, подсказки и прогресс чтения -->
+          <Border Grid.Row="2" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,1,0,0" Padding="12,7,12,8"
                   Background="{StaticResource SurfaceAltBrush}" CornerRadius="0,0,12,12">
-            <StackPanel Spacing="8">
-              <StackPanel Spacing="2" Orientation="Vertical">
-                <TextBlock Text="ПРОВАЙДЕР PI" Classes="eyebrow" FontSize="9.5" />
-                <TextBlock Text="{Binding ProviderLine}" Foreground="{Binding ProviderBrush}" FontSize="11.5" FontWeight="SemiBold"
-                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProviderToolTip}" />
-              </StackPanel>
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                <Button x:Name="ReadButton" AutomationProperties.AutomationId="trends-read" Classes="primary" Click="Read_Click" IsEnabled="{Binding CanRead}" ToolTip.Tip="{Binding ReadButtonToolTip}"
-                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="10,7">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <PathIcon Data="{StaticResource IconRefresh}" Width="14" Height="14" />
-                    <TextBlock Text="{Binding ReadButtonText}" VerticalAlignment="Center" FontWeight="SemiBold" />
-                  </StackPanel>
-                </Button>
-                <Button x:Name="CancelReadButton" Grid.Column="1" AutomationProperties.AutomationId="trends-cancel-read" AutomationProperties.Name="Отменить чтение" Classes="toolbar" Click="CancelRead_Click" IsVisible="{Binding IsBusy}" IsEnabled="{Binding CanCancel}"
-                        Content="Стоп" ToolTip.Tip="Отменить чтение из PI (остановится после текущего тега)" Padding="9,5" />
-              </Grid>
-              <StackPanel Spacing="4" IsVisible="{Binding IsBusy}">
-                <ProgressBar Minimum="0" Maximum="1" Value="{Binding ProgressValue}" Height="4" MinHeight="4" Foreground="{StaticResource AccentBrush}"
+            <Grid ColumnDefinitions="*,Auto">
+              <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="{Binding TagsSummaryText}" Classes="caption" FontSize="10.5" Foreground="{StaticResource InkSoftBrush}" Margin="0,0,14,0" VerticalAlignment="Center" />
+                <TextBlock Text="«глаз» — только этот тег" Classes="caption" FontSize="10" Foreground="{StaticResource FaintBrush}" Margin="0,0,14,0" VerticalAlignment="Center" />
+                <TextBlock Text="Скрытые теги не читаются, пока вы не включите их и не нажмёте «Дочитать из PI»." Classes="caption" FontSize="10" Foreground="{StaticResource FaintBrush}"
+                           TextWrapping="Wrap" VerticalAlignment="Center" />
+              </WrapPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="12,0,0,0" IsVisible="{Binding IsBusy}">
+                <ProgressBar Minimum="0" Maximum="1" Value="{Binding ProgressValue}" Width="180" Height="5" MinHeight="5" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}"
                              Background="{StaticResource SurfaceMutedBrush}" CornerRadius="2" />
-                <TextBlock Text="{Binding ProgressText}" Classes="caption" FontSize="10.5" TextWrapping="Wrap" IsVisible="{Binding HasProgressText}" />
+                <TextBlock Text="{Binding ProgressText}" Classes="caption" FontSize="10.5" Foreground="{StaticResource InkSoftBrush}" VerticalAlignment="Center"
+                           IsVisible="{Binding HasProgressText}" MaxWidth="360" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProgressText}" />
               </StackPanel>
-              <TextBlock Text="{Binding TagsSummaryText}" Classes="caption" FontSize="10.5" TextWrapping="Wrap" Foreground="{StaticResource InkSoftBrush}" />
-              <TextBlock Text="Скрытые теги не читаются, пока вы не включите их и не нажмёте «Дочитать из PI»." Classes="caption" FontSize="10" TextWrapping="Wrap"
-                         Foreground="{StaticResource FaintBrush}" />
-            </StackPanel>
+            </Grid>
           </Border>
         </Grid>
       </Border>
 
-      <Grid x:Name="MainAreaHost" Grid.Column="1" Margin="12,0,0,0">
+      <Grid x:Name="MainAreaHost" Grid.Row="1">
         <!-- Пустое состояние: запроса ещё не было -->
         <Border x:Name="EmptyCard" Classes="card" IsVisible="{Binding IsEmptyState}" VerticalAlignment="Center" HorizontalAlignment="Center"
                 MaxWidth="880" Padding="30,26,30,22">
@@ -262,7 +273,7 @@
                 </StackPanel>
               </Button>
             </StackPanel>
-          <TextBlock Text="Сейчас ни одна операция не выбрана и отметок нет — откройте «Операции» или «Обзор периода» и выберите операцию."
+          <TextBlock Text="Сейчас ни одна операция не выбрана и отметок нет — откройте «Операции» и выберите операцию."
                        Classes="caption" TextWrapping="Wrap" TextAlignment="Center" Margin="10,10,10,0" IsVisible="{Binding ShowEmptyNoActionsHint}" />
             <Border Height="1" Background="{StaticResource BorderBrush2}" Margin="0,18,0,13" />
             <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center">
@@ -352,8 +363,8 @@
                     <TextBlock Text="Таблица значений" Classes="h3" />
                     <TextBlock Text="{Binding TableSummary}" Classes="caption" VerticalAlignment="Center" />
                   </StackPanel>
-                  <TextBlock Grid.Column="1" Text="время — запрошенное; наведите на ячейку, чтобы увидеть фактическое время архива" Classes="caption"
-                             FontSize="10.5" VerticalAlignment="Center" Foreground="{StaticResource FaintBrush}" TextTrimming="CharacterEllipsis" MaxWidth="460" />
+                  <TextBlock Grid.Column="1" Text="время — момент архивной записи; наведите на ячейку, чтобы увидеть, откуда взято значение" Classes="caption"
+                             FontSize="10.5" VerticalAlignment="Center" Foreground="{StaticResource FaintBrush}" TextTrimming="CharacterEllipsis" MaxWidth="520" />
                 </Grid>
                 <TextBlock Grid.Row="1" Text="{Binding TableHint}" Classes="muted" TextWrapping="Wrap" Margin="14,2,14,14" IsVisible="{Binding NoTable}" />
                 <ScrollViewer x:Name="TableViewport" Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" IsVisible="{Binding HasTable}">

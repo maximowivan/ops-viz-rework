@@ -53,6 +53,8 @@ public sealed class DemoPiReader : IPiPointReader
 
     public PiReading ReadAt(string tag, DateTime moment) => _archive.ReadAt(tag, moment);
 
+    public PiSeries ReadRange(string tag, DateTime from, DateTime to) => _archive.ReadRange(tag, from, to);
+
     public void Dispose()
     {
         // Ресурсов нет; ридер можно создавать на каждое чтение.

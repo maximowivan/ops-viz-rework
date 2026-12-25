@@ -62,6 +62,25 @@ public sealed class PiReadingService
         return Task.Run(() => ReadTrendCore(tags, from, to, pointsPerTag, progress, ct), ct);
     }
 
+    /// <summary>
+    /// Прочитать ВСЕ архивные записи тегов за [from, to] (без равномерной сетки и без
+    /// ограничения числа точек): уникальные теги (trim, без учёта регистра) сохраняют порядок
+    /// первого появления, читается не больше <see cref="MaxTrendTags"/> (24); для каждого тега
+    /// вызывается <see cref="PiTrend.ReadAll"/> → <see cref="IPiPointReader.ReadRange"/>.
+    /// Ошибки отдельных тегов, отмена, фон и освобождение читателя — как в
+    /// <see cref="ReadTrendAsync"/>; если провайдер не задан/недоступен — Provider=null,
+    /// причина в ProviderLog, Series пуст. Отмена — <see cref="OperationCanceledException"/>.
+    /// </summary>
+    public Task<PiTrendResult> ReadTrendAllAsync(
+        IReadOnlyList<string> tags,
+        DateTime from,
+        DateTime to,
+        IProgress<PiProgress>? progress = null,
+        CancellationToken ct = default)
+    {
+        return Task.Run(() => ReadTrendAllCore(tags, from, to, progress, ct), ct);
+    }
+
     // ------------------------------------------------------------------ boundary
 
     private PiBoundaryResult ReadBoundaryCore(
@@ -188,6 +207,58 @@ public sealed class PiReadingService
                 from,
                 to,
                 pointsPerTag,
+                progress is null
+                    ? null
+                    : (completed, total) =>
+                        progress.Report(new PiProgress(completed, total,
+                            completed >= 1 && completed <= unique.Count ? unique[completed - 1] : null)),
+                ct);
+            return new PiTrendResult(providerName, providerLog, series);
+        }
+        finally
+        {
+            DisposeQuietly(reader);
+        }
+    }
+
+    private PiTrendResult ReadTrendAllCore(
+        IReadOnlyList<string>? tags,
+        DateTime from,
+        DateTime to,
+        IProgress<PiProgress>? progress,
+        CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (_provider is null)
+            return new PiTrendResult(null, NoProviderLog, Array.Empty<PiSeries>());
+
+        // Уникальные теги в порядке первого появления; хвост списка не сканируем после лимита.
+        var unique = new List<string>();
+        if (tags is not null)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var raw in tags)
+            {
+                if (string.IsNullOrWhiteSpace(raw)) continue;
+                var tag = raw.Trim();
+                if (!seen.Add(tag)) continue;
+                unique.Add(tag);
+                if (unique.Count >= MaxTrendTags) break;
+            }
+        }
+
+        var (reader, providerLog) = TryCreateReader(ct);
+        if (reader is null)
+            return new PiTrendResult(null, providerLog, Array.Empty<PiSeries>());
+
+        var providerName = ProviderNameOf(reader);
+        try
+        {
+            var series = PiTrend.ReadAll(
+                reader,
+                unique,
+                from,
+                to,
                 progress is null
                     ? null
                     : (completed, total) =>

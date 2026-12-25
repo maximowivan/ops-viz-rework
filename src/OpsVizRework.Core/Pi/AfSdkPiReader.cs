@@ -368,6 +368,252 @@ internal sealed class AfSdkPiReader : IPiPointReader
         }
     }
 
+    // ------------------------------------------------------------------ архивный диапазон
+
+    /// <summary>
+    /// Прочитать ВСЕ архивные записи тега за [from, to] через AF SDK (reflection):
+    /// у PIPoint (и его свойства Data, если есть) ищется метод RecordedValues; перебираются
+    /// осмысленные сигнатуры: (from,to,boundary), (from,to), (from,to,boundary,filter=null/"")
+    /// и — если у метода есть maxCount — maxCount=0 (в AF SDK 0 означает без ограничения);
+    /// boundary берётся из enum-типа параметра (Outside, Inside, затем остальные значения) либо
+    /// 1/0 для int/object. Если подходящего метода/сигнатуры нет или вызов не удался —
+    /// PiSeries.Error с причинами (не «пустой успех»). Результат перечисляется как
+    /// IEnumerable/Count+Item, значения читаются как в ReadCore (Value/Timestamp),
+    /// сортируются, дедуплицируются и фильтруются по [from, to]. Исключений не бросает.
+    /// </summary>
+    public PiSeries ReadRange(string tag, DateTime from, DateTime to)
+    {
+        var requestedTag = (tag ?? "").Trim();
+        if (requestedTag.Length == 0)
+            return new PiSeries { Tag = requestedTag, Error = "тег не задан" };
+
+        try
+        {
+            var point = FindPoint(requestedTag) ?? throw new PiException("тег не найден: " + requestedTag);
+            var (collection, signature) = InvokeRecordedValues(point, from, to);
+            if (!PiArchiveRange.TryEnumerate(collection, out var items, out var enumerateError))
+                throw new PiException($"RecordedValues ({signature}): {enumerateError}");
+
+            var points = PiArchiveRange.ToPoints(
+                items, from, to, out var missingTime, out var inRangeWithTime, out var missingValue, out var failed);
+            if (points.Count == 0)
+            {
+                var emptyError = PiArchiveRange.BuildEmptyError(
+                    items.Count, missingTime, inRangeWithTime, missingValue, failed);
+                if (emptyError is not null)
+                    return new PiSeries { Tag = requestedTag, Error = "AF SDK: " + emptyError };
+            }
+            var series = new PiSeries { Tag = requestedTag };
+            series.Points.AddRange(points);
+            return series;
+        }
+        catch (PiException ex)
+        {
+            return new PiSeries { Tag = requestedTag, Error = ex.Message };
+        }
+        catch (Exception ex)
+        {
+            return new PiSeries { Tag = requestedTag, Error = "AF SDK: " + PiDiagnostics.Flatten(ex) };
+        }
+    }
+
+    private readonly record struct AfInvocationPlan(string Label, object?[] Args);
+
+    private static (object Result, string Signature) InvokeRecordedValues(object point, DateTime from, DateTime to)
+    {
+        var receivers = new List<object> { point };
+        try
+        {
+            var data = point.GetType().GetProperty("Data", BindingFlags.Public | BindingFlags.Instance)?.GetValue(point);
+            if (data is not null && !ReferenceEquals(data, point)) receivers.Add(data);
+        }
+        catch
+        {
+            // у PIPoint может не быть Data — ищем метод только на самой точке
+        }
+
+        var errors = new List<string>();
+        foreach (var receiver in receivers)
+        {
+            var methods = receiver.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance)
+                .Where(m => m.Name == "RecordedValues" && !m.IsGenericMethodDefinition)
+                .OrderBy(m => m.GetParameters().Length)
+                .ToList();
+            foreach (var method in methods)
+            {
+                var plans = BuildAfInvocationPlans(method, from, to, out var skipReason);
+                if (plans.Count == 0 && !string.IsNullOrEmpty(skipReason))
+                    errors.Add($"{DescribeMethod(method)}: {skipReason}");
+
+                foreach (var plan in plans)
+                {
+                    try
+                    {
+                        var result = method.Invoke(receiver, plan.Args);
+                        if (result is not null) return (result, plan.Label);
+                        errors.Add($"{plan.Label}: метод вернул null");
+                    }
+                    catch (TargetInvocationException ex)
+                    {
+                        var inner = ex.InnerException ?? ex;
+                        errors.Add($"{plan.Label}: {inner.GetType().Name}: {inner.Message}");
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add($"{plan.Label}: {PiDiagnostics.Flatten(ex)}");
+                    }
+                }
+            }
+        }
+
+        if (errors.Count == 0)
+            errors.Add("метод RecordedValues не найден у типа " + point.GetType().FullName);
+        throw new PiException("AF SDK RecordedValues не вызвался: " + PiArchiveRange.Summarize(errors));
+    }
+
+    private static List<AfInvocationPlan> BuildAfInvocationPlans(
+        MethodInfo method, DateTime from, DateTime to, out string skipReason)
+    {
+        skipReason = "";
+        var plans = new List<AfInvocationPlan>();
+        var ps = method.GetParameters();
+        if (ps.Length < 2)
+        {
+            skipReason = "меньше двух параметров";
+            return plans;
+        }
+        if (!AcceptsDateTime(ps[0].ParameterType) || !AcceptsDateTime(ps[1].ParameterType))
+        {
+            skipReason = "первые два параметра не DateTime";
+            return plans;
+        }
+
+        if (ps.Length == 2)
+        {
+            plans.Add(new AfInvocationPlan("RecordedValues(from,to)", new object?[] { from, to }));
+            return plans;
+        }
+
+        // Третий параметр — boundary (enum/int/object). Если это счётчик/фильтр, сигнатура
+        // не подходит: передавать туда boundary опасно (можно ограничить выборку и прочитать не всё).
+        var boundaryParam = ps[2];
+        var boundaryValues = BoundaryCandidatesFor(boundaryParam);
+        if (boundaryValues.Count == 0)
+        {
+            skipReason = $"третий параметр «{boundaryParam.Name}» ({boundaryParam.ParameterType.Name}) не похож на boundary";
+            return plans;
+        }
+
+        // Варианты значений для хвоста начиная с 4-го параметра (индекс 3).
+        var tailVariants = new List<(string Label, object?[] Values)> { ("", Array.Empty<object?>()) };
+        for (var index = 3; index < ps.Length; index++)
+        {
+            var p = ps[index];
+            var values = new List<(string Label, object? Value)>();
+            if (p.ParameterType == typeof(string) || p.ParameterType == typeof(object))
+            {
+                values.Add(("null", null));
+                values.Add(("пустая строка", ""));
+            }
+            else if (p.ParameterType == typeof(int))
+            {
+                // AF SDK: maxCount; 0 — без ограничения (вернуть все записи).
+                values.Add(("maxCount=0", 0));
+            }
+            else if (p.HasDefaultValue)
+            {
+                values.Add(("по умолчанию", p.DefaultValue));
+            }
+            else if (!p.ParameterType.IsValueType)
+            {
+                values.Add(("null", null));
+            }
+            else
+            {
+                skipReason = $"параметр «{p.Name}» ({p.ParameterType.Name}) не поддержан";
+                return plans;
+            }
+
+            var next = new List<(string Label, object?[] Values)>();
+            foreach (var prefix in tailVariants)
+            {
+                foreach (var v in values)
+                {
+                    var expanded = new object?[prefix.Values.Length + 1];
+                    Array.Copy(prefix.Values, expanded, prefix.Values.Length);
+                    expanded[^1] = v.Value;
+                    var label = prefix.Label.Length == 0 ? v.Label : prefix.Label + ", " + v.Label;
+                    next.Add((label, expanded));
+                }
+            }
+            tailVariants = next;
+        }
+
+        foreach (var (boundaryLabel, boundaryValue) in boundaryValues)
+        {
+            foreach (var (tailLabel, tailValues) in tailVariants)
+            {
+                var args = new object?[3 + tailValues.Length];
+                args[0] = from;
+                args[1] = to;
+                args[2] = boundaryValue;
+                Array.Copy(tailValues, 0, args, 3, tailValues.Length);
+                var label = $"RecordedValues(from,to,{boundaryLabel}{(tailLabel.Length > 0 ? ", " + tailLabel : "")})";
+                plans.Add(new AfInvocationPlan(label, args));
+            }
+        }
+        return plans;
+    }
+
+    private static bool AcceptsDateTime(Type type) =>
+        type == typeof(DateTime) || type == typeof(DateTime?) || type == typeof(object);
+
+    private static List<(string Label, object Value)> BoundaryCandidatesFor(ParameterInfo p)
+    {
+        var result = new List<(string Label, object Value)>();
+        var type = p.ParameterType;
+        var name = p.Name ?? "";
+
+        if (type.IsEnum)
+        {
+            var names = Enum.GetNames(type);
+            void Add(string n)
+            {
+                var value = Enum.Parse(type, n);
+                if (!result.Any(x => Equals(x.Value, value))) result.Add((n, value));
+            }
+            foreach (var needle in new[] { "outside", "inside" })
+                foreach (var n in names.Where(n => n.Contains(needle, StringComparison.OrdinalIgnoreCase)))
+                    Add(n);
+            foreach (var n in names) Add(n);
+            return result;
+        }
+
+        if (type == typeof(int) || type == typeof(object))
+        {
+            if (name.Contains("filter", StringComparison.OrdinalIgnoreCase)
+                || name.Contains("max", StringComparison.OrdinalIgnoreCase)
+                || name.Contains("count", StringComparison.OrdinalIgnoreCase)
+                || name.Contains("mode", StringComparison.OrdinalIgnoreCase))
+                return result;
+            // Без явного намёка в имени не рискуем передавать boundary в int/object-параметр.
+            if (!name.Contains("boundary", StringComparison.OrdinalIgnoreCase)
+                && !name.Contains("type", StringComparison.OrdinalIgnoreCase))
+                return result;
+            foreach (var (label, value) in new[] { ("Outside=1", 1), ("Inside=0", 0), ("2", 2), ("3", 3) })
+                result.Add((label, value));
+            return result;
+        }
+
+        return result;
+    }
+
+    private static string DescribeMethod(MethodInfo method)
+    {
+        var ps = method.GetParameters();
+        return $"{method.Name}({string.Join(", ", ps.Select(p => p.ParameterType.Name + " " + p.Name))})";
+    }
+
     private (double? Value, DateTime? ArchiveTime) ReadCore(string tag, DateTime moment)
     {
         try

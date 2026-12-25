@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.Globalization;
 using Avalonia.Data.Converters;
 using Avalonia.Media;
@@ -7,103 +6,7 @@ using OpsVizRework.Core.Formatting;
 
 namespace OpsVizRework.ViewModels;
 
-/// <summary>Фильтр очереди на «Обзоре смены». Карточки KPI и чипы ставят один и тот же фильтр.</summary>
-public enum QueueFilter
-{
-    Attention,
-    ZeroMissing,
-    Imbalance,
-    Manual,
-    Open,
-    All
-}
-
-/// <summary>
-/// Состояние обзора смены: счётчики KPI и отфильтрованная очередь, отсортированная
-/// по важности (Priority desc), затем по времени начала. Пересчитывается из
-/// <see cref="MainViewModel.Operations"/> при каждом DataChanged.
-/// </summary>
-public sealed class OverviewViewModel
-{
-    private readonly MainViewModel _vm;
-
-    public OverviewViewModel(MainViewModel vm)
-    {
-        _vm = vm;
-        _vm.DataChanged += Refresh;
-        Refresh();
-    }
-
-    public QueueFilter Filter { get; private set; } = QueueFilter.Attention;
-    public ObservableCollection<OperationRow> Rows { get; } = new();
-
-    public int TotalCount { get; private set; }
-    public int AttentionCount { get; private set; }
-    public int CriticalMassCount { get; private set; }
-    public int ImbalanceCount { get; private set; }
-    public int ManualCount { get; private set; }
-    public int OpenCount { get; private set; }
-    public int NormalCount { get; private set; }
-    public int MarkedCount { get; private set; }
-    public double ThresholdPct => _vm.ThresholdPct;
-
-    /// <summary>Данные (очередь, счётчики, активный фильтр) пересчитаны.</summary>
-    public event Action? Changed;
-
-    public void Refresh()
-    {
-        var ops = _vm.Operations;
-        TotalCount = ops.Count;
-        AttentionCount = ops.Count(r => r.IsAttention);
-        CriticalMassCount = ops.Count(r => r.HasMissing || r.HasZero);
-        ImbalanceCount = ops.Count(r => r.HasImbalance);
-        ManualCount = ops.Count(r => r.HasManual);
-        OpenCount = ops.Count(r => r.IsOpen);
-        NormalCount = ops.Count(r => r.IsNormal);
-        MarkedCount = ops.Count(r => r.IsMarked);
-        RebuildRows();
-        Changed?.Invoke();
-    }
-
-    public void SetFilter(QueueFilter filter)
-    {
-        if (Filter == filter) return;
-        Filter = filter;
-        RebuildRows();
-        Changed?.Invoke();
-    }
-
-    public int CountFor(QueueFilter filter) => filter switch
-    {
-        QueueFilter.Attention => AttentionCount,
-        QueueFilter.ZeroMissing => CriticalMassCount,
-        QueueFilter.Imbalance => ImbalanceCount,
-        QueueFilter.Manual => ManualCount,
-        QueueFilter.Open => OpenCount,
-        _ => TotalCount
-    };
-
-    private void RebuildRows()
-    {
-        IEnumerable<OperationRow> query = Filter switch
-        {
-            QueueFilter.Attention => _vm.Operations.Where(r => r.IsAttention),
-            QueueFilter.ZeroMissing => _vm.Operations.Where(r => r.HasMissing || r.HasZero),
-            QueueFilter.Imbalance => _vm.Operations.Where(r => r.HasImbalance),
-            QueueFilter.Manual => _vm.Operations.Where(r => r.HasManual),
-            QueueFilter.Open => _vm.Operations.Where(r => r.IsOpen),
-            _ => _vm.Operations
-        };
-        var ordered = query
-            .OrderByDescending(r => r.Priority)
-            .ThenBy(r => r.Start)
-            .ThenBy(r => r.Operation.RowNumber)
-            .ToList();
-        Rows.Clear();
-        foreach (var row in ordered) Rows.Add(row);
-    }
-}
-
+// Локальные конвертеры для визуальных состояний строк таблицы операций.
 // ---------------------------------------------------------------------------
 // Локальные конвертеры для визуальных состояний строк (обзор + таблица операций).
 // ---------------------------------------------------------------------------

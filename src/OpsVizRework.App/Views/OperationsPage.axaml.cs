@@ -32,6 +32,7 @@ public partial class OperationsPage : UserControl
     private bool _suppressSearch;
     private bool _syncingGrid;
     private bool _syncingFromGrid;
+    private bool _syncingProductChoice;
 
     private OperationRow? _contextRow;
     private string? _contextColumnKey;
@@ -205,6 +206,36 @@ public partial class OperationsPage : UserControl
         EmptyActions.IsVisible = false;
         if (!hasRows) RenderEmptyState();
         UpdateBusyState();
+        SyncProductChoice();
+    }
+
+    /// <summary>
+    /// После загрузки/смены данных ComboBox продуктов может остаться без выбранного
+    /// элемента (коллекция ProductChoices пересобирается): принудительно показываем
+    /// текущий выбор из VM, чтобы фильтр не выглядел пустым.
+    /// </summary>
+    private void SyncProductChoice()
+    {
+        if (_syncingProductChoice) return;
+        _syncingProductChoice = true;
+        try
+        {
+            var target = _ovm.SelectedProduct;
+            var index = -1;
+            for (var i = 0; i < _ovm.ProductChoices.Count; i++)
+            {
+                if (string.Equals(_ovm.ProductChoices[i], target, StringComparison.Ordinal))
+                {
+                    index = i;
+                    break;
+                }
+            }
+            if (index >= 0 && ProductCombo.SelectedIndex != index) ProductCombo.SelectedIndex = index;
+        }
+        finally
+        {
+            _syncingProductChoice = false;
+        }
     }
 
     private static void SetEnabled(Button button, bool enabled)
