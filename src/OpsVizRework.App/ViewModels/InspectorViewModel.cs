@@ -417,7 +417,7 @@ public sealed class InspectorViewModel : ObservableObject
             // Провайдер из прошлого чтения годится только для того же снимка данных:
             // после загрузки файла/демо кэш PI очищается, и «Демо-PI» не должен попасть в отчёт по файлу.
             var provider = (diag.HasPiReadings ? SessionPiProvider : null) ?? (_vm.IsDemo ? "Демо-PI (симуляция)" : null);
-            return ReportBuilder.BuildMarkdown(diag, provider, audit);
+            return ReportBuilder.BuildFactMarkdown(diag, provider, audit);
         }
         catch (Exception ex)
         {

@@ -50,7 +50,7 @@ public sealed class FlagLabelConverter : IValueConverter
 {
     public static readonly FlagLabelConverter Instance = new();
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        value is string s && !string.IsNullOrWhiteSpace(s) ? s : "массы в норме";
+        value is string s && !string.IsNullOrWhiteSpace(s) ? s : "";
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 

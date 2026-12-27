@@ -54,7 +54,7 @@
               <PathIcon Data="{StaticResource IconEye}" Width="12" Height="12" Foreground="{StaticResource AccentDarkBrush}"
                         HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
-            <TextBlock Text="РАЗБОР ОПЕРАЦИИ" Classes="eyebrow" FontWeight="SemiBold" LetterSpacing="0.7" VerticalAlignment="Center" />
+            <TextBlock Text="ОПЕРАЦИЯ" Classes="eyebrow" FontWeight="SemiBold" LetterSpacing="0.7" VerticalAlignment="Center" />
           </StackPanel>
           <Button Grid.Column="1" Classes="icon-btn" Click="Close_Click" IsVisible="{Binding HasSelection}"
                   ToolTip.Tip="Закрыть разбор. Чтобы открыть снова, нажмите на операцию в очереди или таблице.">
@@ -89,7 +89,7 @@
                 <PathIcon Data="{StaticResource IconEye}" Width="25" Height="25" Foreground="{StaticResource AccentDarkBrush}"
                           HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
-              <TextBlock Text="РАЗБОР ОПЕРАЦИИ" Classes="eyebrow" HorizontalAlignment="Center" Margin="0,6,0,0" FontWeight="SemiBold" LetterSpacing="0.7" />
+              <TextBlock Text="ОПЕРАЦИЯ" Classes="eyebrow" HorizontalAlignment="Center" Margin="0,6,0,0" FontWeight="SemiBold" LetterSpacing="0.7" />
               <TextBlock Text="{Binding PlaceholderTitle}" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}"
                          HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
               <TextBlock Text="{Binding PlaceholderHint}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextAlignment="Center"
@@ -98,9 +98,9 @@
                       CornerRadius="10" Padding="12,9" Margin="0,8,0,0" MaxWidth="310">
                 <StackPanel Spacing="5">
                   <TextBlock Text="В карточке разбора:" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
-                  <TextBlock Text="• вердикт и следующий шаг" FontSize="11.5" Foreground="{StaticResource InkSoftBrush}" />
+                  <TextBlock Text="• реквизиты операции" FontSize="11.5" Foreground="{StaticResource InkSoftBrush}" />
                   <TextBlock Text="• массы, ручной ввод и допуск" FontSize="11.5" Foreground="{StaticResource InkSoftBrush}" />
-                  <TextBlock Text="• подтверждение тегами PI, связанные операции и аудит" FontSize="11.5" Foreground="{StaticResource InkSoftBrush}" TextWrapping="Wrap" />
+                  <TextBlock Text="• теги и значения PI, связанные операции и аудит" FontSize="11.5" Foreground="{StaticResource InkSoftBrush}" TextWrapping="Wrap" />
                 </StackPanel>
               </Border>
             </StackPanel>
@@ -132,7 +132,7 @@
                   </Grid>
                 </StackPanel>
 
-                <WrapPanel Orientation="Horizontal" Margin="0,1,0,0">
+                <WrapPanel Orientation="Horizontal" Margin="0,1,0,0" IsVisible="False">
                   <Border Background="{Binding SeverityPillBg}" BorderBrush="{Binding SeverityPillBorder}" BorderThickness="1" CornerRadius="10" Padding="8,3" Margin="0,0,6,4">
                     <StackPanel Orientation="Horizontal" Spacing="5">
                       <Ellipse Width="6" Height="6" Fill="{Binding SeverityPillDot}" VerticalAlignment="Center" />
@@ -174,7 +174,7 @@
 
               <!-- ============ 2. Вердикт + строка состояния PI ============ -->
               <StackPanel Spacing="8">
-                <Border Background="{Binding VerdictBg}" BorderBrush="{Binding VerdictBorder}" BorderThickness="1" CornerRadius="12" Padding="13,12">
+                <Border IsVisible="False" Background="{Binding VerdictBg}" BorderBrush="{Binding VerdictBorder}" BorderThickness="1" CornerRadius="12" Padding="13,12">
                   <StackPanel Spacing="8">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                       <Border Width="26" Height="26" CornerRadius="8" Background="{Binding VerdictAccent}">
@@ -258,8 +258,8 @@
                 </StackPanel>
               </Border>
 
-              <!-- ============ 4. Выводы ============ -->
-              <StackPanel Spacing="7">
+              <!-- ============ 4. Выводы (скрыты: только информация, без вердиктов) ============ -->
+              <StackPanel Spacing="7" IsVisible="False">
                 <StackPanel Orientation="Horizontal" Spacing="7">
                   <TextBlock Text="ВЫВОДЫ" Classes="eyebrow" VerticalAlignment="Center" />
                   <Border Background="{StaticResource SurfaceMutedBrush}" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">

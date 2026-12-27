@@ -124,6 +124,7 @@ internal sealed class PiSdkComPiReader : IPiPointReader
                 break;
             case VtDispatch:
             case VtUnknown:
+            case VtBstr:
                 if (IntPtr.Size == 8) Marshal.WriteIntPtr(ptr, 8, ptrValue ?? IntPtr.Zero);
                 else Marshal.WriteInt32(ptr, 8, (ptrValue ?? IntPtr.Zero).ToInt32());
                 break;
@@ -428,10 +429,15 @@ internal sealed class PiSdkComPiReader : IPiPointReader
     private static List<(string Label, object?[] Args)> BuildRecordedValueAttempts(DateTime from, DateTime to)
     {
         var boundaries = PiSdkConstants.BoundaryCandidates();
+        // VBA-пример OSIsoft передаёт время строками (BSTR): на рабочем PI SDK
+        // RecordedValues принимает именно строки; VT_DATE даёт DISP_E_TYPEMISMATCH.
         var formats = new (string Label, Func<DateTime, object> Convert)[]
         {
+            ("BSTR dd.MM.yyyy HH:mm:ss", t => t.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture)),
+            ("BSTR yyyy-MM-dd HH:mm:ss", t => t.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)),
+            ("BSTR MM/dd/yyyy HH:mm:ss", t => t.ToString("MM/dd/yyyy HH:mm:ss", CultureInfo.InvariantCulture)),
+            ("BSTR dd-MMM-yyyy HH:mm:ss", t => t.ToString("dd-MMM-yyyy HH:mm:ss", CultureInfo.InvariantCulture)),
             ("VT_DATE", t => t),
-            ("BSTR", t => t.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture)),
         };
         var attempts = new List<(string Label, object?[] Args)>();
         foreach (var format in formats)

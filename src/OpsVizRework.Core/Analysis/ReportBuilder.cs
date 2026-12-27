@@ -320,6 +320,99 @@ public static class ReportBuilder
     }
 
     /// <summary>
+    /// Фактический отчёт по операции для заявки: только реквизиты, массы, теги/PI,
+    /// связанные теги и операции, аудит. Без вердиктов, выводов, рекомендаций и
+    /// чек-листа «что проверить».
+    /// </summary>
+    public static string BuildFactMarkdown(
+        OperationDiagnosis diagnosis,
+        string? providerName = null,
+        IReadOnlyList<AuditEntry>? audit = null,
+        DateTime? generatedAt = null)
+    {
+        var md = BuildMarkdown(diagnosis, providerName, audit, generatedAt);
+        md = md.Replace("# Разбор операции:", "# Операция:", StringComparison.Ordinal);
+        md = RemoveSection(md, "## Итог", "## Массы");
+        md = RemoveSection(md, "## Выводы", "## Теги и PI");
+        var check = md.IndexOf("\n## Что проверить", StringComparison.Ordinal);
+        if (check >= 0) md = md[..check];
+        return md.TrimEnd() + "\n";
+    }
+
+    /// <summary>
+    /// Фактическая сводка за период: счётчики и таблица операций с массами, Δ и
+    /// фактическими признаками. Без вердиктов и оценок важности.
+    /// </summary>
+    public static string BuildFactSummaryMarkdown(
+        IReadOnlyList<OperationDiagnosis> diagnoses,
+        string sourceTitle,
+        DateTime generatedAt,
+        double thresholdPct,
+        string? providerName = null)
+    {
+        ArgumentNullException.ThrowIfNull(diagnoses);
+        var list = diagnoses.Where(d => d is not null).ToList();
+        var title = OneLine(sourceTitle);
+        var demo = IsDemoContext(providerName, title, list.Select(d => d.Operation));
+        var sb = new StringBuilder();
+        sb.AppendLine("# Сводка за выбранный период");
+        sb.AppendLine();
+        sb.AppendLine($"- **Источник:** {(title.Length > 0 ? title : "не указан")}");
+        sb.AppendLine($"- **Сформировано:** {FormatDateTime(generatedAt)} · **PI:** {ProviderText(providerName)} · **Допуск:** {Num.Short(thresholdPct, "0.##")}%");
+        sb.AppendLine();
+        if (demo)
+        {
+            sb.AppendLine(DemoSummaryCallout);
+            sb.AppendLine();
+        }
+        var open = list.Count(d => d.Assessment.IsOpen);
+        var manual = list.Count(d => d.Assessment.HasManualInput);
+        var zeroMissing = list.Count(d => d.Assessment.HasZeroMass || d.Assessment.HasMissingMass);
+        var imbalance = list.Count(d => d.Assessment.HasImbalance);
+        sb.AppendLine("## Сводка");
+        sb.AppendLine();
+        sb.AppendLine("| Показатель | Значение |");
+        sb.AppendLine("|---|---:|");
+        sb.AppendLine($"| Всего операций | {list.Count} |");
+        sb.AppendLine($"| С нулевой или отсутствующей массой | {zeroMissing} |");
+        sb.AppendLine($"| С расхождением масс выше допуска | {imbalance} |");
+        sb.AppendLine($"| С ручным вводом масс | {manual} |");
+        sb.AppendLine($"| Не закрыты | {open} |");
+        sb.AppendLine();
+        sb.AppendLine("## Операции");
+        sb.AppendLine();
+        if (list.Count == 0)
+        {
+            sb.AppendLine("_Операций нет._");
+            return ToLf(sb);
+        }
+        sb.AppendLine("| Строка | Начало | Операция | Массы (ист → приём), т | Δ, т | Δ % | Признаки |");
+        sb.AppendLine("|---:|---|---|---|---:|---:|---|");
+        foreach (var d in list)
+        {
+            var op = d.Operation;
+            var rowNumber = op.RowNumber > 0 ? op.RowNumber.ToString(CultureInfo.InvariantCulture) : (list.IndexOf(d) + 1).ToString(CultureInfo.InvariantCulture);
+            var delta = op.Delta.HasValue ? Num.Signed(op.Delta.Value) : "—";
+            var deltaPct = op.DeltaPct.HasValue ? Num.Pct(op.DeltaPct, "0.##") + "%" : "—";
+            var flags = OneLine(d.Assessment.IssueLabel);
+            var cells = new[] { rowNumber, op.Start > DateTime.MinValue ? FormatDateTime(op.Start) : "—", OperationLabel(op), MassPair(op), delta, deltaPct, flags.Length > 0 ? flags : "—" };
+            sb.AppendLine("| " + string.Join(" | ", cells.Select(Cell)) + " |");
+        }
+        return ToLf(sb);
+    }
+
+    private static string RemoveSection(string markdown, string startHeading, string nextHeading)
+    {
+        var start = markdown.IndexOf("\n" + startHeading, StringComparison.Ordinal);
+        if (start < 0 && markdown.StartsWith(startHeading, StringComparison.Ordinal)) start = 0;
+        else if (start >= 0) start++;
+        if (start < 0) return markdown;
+        var end = markdown.IndexOf("\n" + nextHeading, start + startHeading.Length, StringComparison.Ordinal);
+        if (end < 0) return markdown;
+        return markdown[..start] + markdown[(end + 1)..];
+    }
+
+    /// <summary>
     /// Markdown отдаётся с переводами строк LF на любой платформе: так отчёт
     /// одинаково выглядит в тикете, файле и тестах (StringBuilder.AppendLine на
     /// Windows даёт CRLF).

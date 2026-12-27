@@ -244,7 +244,7 @@
         <Grid Grid.Row="1">
           <DataGrid x:Name="OpsGrid" AutoGenerateColumns="False" IsReadOnly="True"
                     CanUserSortColumns="True" CanUserResizeColumns="True" CanUserReorderColumns="False"
-                    MinColumnWidth="40" ColumnHeaderHeight="38" RowHeight="48"
+                    MinColumnWidth="40" ColumnHeaderHeight="36" RowHeight="44"
                     SelectionMode="Extended" ClipboardCopyMode="None"
                     HeadersVisibility="Column" GridLinesVisibility="Horizontal"
                     HorizontalGridLinesBrush="{StaticResource BorderSoftBrush}"
@@ -275,14 +275,12 @@
               <SolidColorBrush x:Key="DataGridCurrencyVisualPrimaryBrush" Color="#00FFFFFF" />
             </DataGrid.Resources>
             <DataGrid.Columns>
-              <!-- Отметка + цветная полоса важности -->
-              <DataGridTemplateColumn Header="" Width="38" CanUserSort="False" CanUserResize="False">
+              <!-- Отметка -->
+              <DataGridTemplateColumn Header="" Width="32" CanUserSort="False" CanUserResize="False">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
-                    <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="5" Margin="5,0,0,0" VerticalAlignment="Center">
-                      <Border Grid.Column="0" Width="3" Height="24" CornerRadius="1.5" VerticalAlignment="Center"
-                              IsVisible="{Binding IsAttention}" Background="{Binding Severity, Converter={StaticResource SeverityBrush}}" />
-                      <Button Grid.Column="1" Classes="mark-btn" Click="MarkButton_Click"
+                    <Grid ColumnDefinitions="Auto" Margin="4,0,0,0" VerticalAlignment="Center">
+                      <Button Grid.Column="0" Classes="mark-btn" Click="MarkButton_Click"
                               ToolTip.Tip="Отметка: клик — сменить цвет, правый клик — выбрать цвет или снять">
                         <Border Width="20" Height="20" CornerRadius="10"
                                 Background="{Binding Mark, Converter={StaticResource MarkFill}}"
@@ -319,11 +317,8 @@
                     <StackPanel Tag="route" Margin="10,0,10,0" VerticalAlignment="Center" Spacing="2">
                       <TextBlock Text="{Binding RouteText}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}"
                                  TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RouteText}" />
-                      <Grid ColumnDefinitions="Auto,*" VerticalAlignment="Center">
-                        <Ellipse Width="7" Height="7" Fill="{Binding ProductShort, Converter={StaticResource ProductDot}}" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="1" Text="{Binding ProductText}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="6,0,0,0"
-                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProductText}" VerticalAlignment="Center" />
-                      </Grid>
+                      <TextBlock Text="{Binding ProductText}" FontSize="11.5" Foreground="{StaticResource MutedBrush}"
+                                 TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProductText}" VerticalAlignment="Center" />
                     </StackPanel>
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
@@ -358,14 +353,7 @@
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
                     <TextBlock Tag="delta" Text="{Binding Operation.Delta, Converter={StaticResource DeltaSigned}}" FontFamily="Bahnschrift, Segoe UI" FontSize="12.5" FontWeight="SemiBold"
-                               HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,11,0">
-                      <TextBlock.Foreground>
-                        <MultiBinding Converter="{StaticResource DeltaBrush}">
-                          <Binding Path="IsCritical" />
-                          <Binding Path="IsWarning" />
-                        </MultiBinding>
-                      </TextBlock.Foreground>
-                    </TextBlock>
+                               Foreground="{StaticResource InkBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,11,0" />
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
@@ -375,14 +363,7 @@
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
                     <TextBlock Tag="pct" Text="{Binding DeltaPctText}" FontFamily="Bahnschrift, Segoe UI" FontSize="12.5" FontWeight="SemiBold"
-                               HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,11,0" ToolTip.Tip="{Binding DeltaPctText}">
-                      <TextBlock.Foreground>
-                        <MultiBinding Converter="{StaticResource DeltaBrush}">
-                          <Binding Path="IsCritical" />
-                          <Binding Path="IsWarning" />
-                        </MultiBinding>
-                      </TextBlock.Foreground>
-                    </TextBlock>
+                               Foreground="{StaticResource InkBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,11,0" ToolTip.Tip="{Binding DeltaPctText}" />
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
@@ -391,10 +372,9 @@
               <DataGridTemplateColumn Header="Признак" Width="130" SortMemberPath="Priority">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
-                    <Border Tag="flag" Classes="badge row-badge" Classes.critical="{Binding IsCritical}" Classes.warning="{Binding IsWarning}" Classes.success="{Binding IsNormal}"
-                            HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,4,0" MaxWidth="116" Padding="6,2" ToolTip.Tip="{Binding IssueLabel}">
-                      <TextBlock Text="{Binding IssueLabel, Converter={StaticResource FlagLabel}}" TextTrimming="CharacterEllipsis" />
-                    </Border>
+                    <TextBlock Tag="flag" Text="{Binding IssueLabel, Converter={StaticResource FlagLabel}}" FontSize="12"
+                               Foreground="{StaticResource InkSoftBrush}" TextTrimming="CharacterEllipsis"
+                               HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,4,0" MaxWidth="140" ToolTip.Tip="{Binding IssueLabel}" />
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>

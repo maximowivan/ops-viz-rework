@@ -136,7 +136,7 @@ public static class Cli
             }
             sw.Stop();
 
-            var summary = ReportBuilder.BuildSummaryMarkdown(
+            var summary = ReportBuilder.BuildFactSummaryMarkdown(
                 diagnoses,
                 snapshot.SourceTitle,
                 started,
@@ -152,7 +152,7 @@ public static class Cli
             var attention = diagnoses.Where(d => d.RequiresAttention).OrderByDescending(d => d.Assessment.Priority).ToList();
             foreach (var diag in attention)
             {
-                sb.AppendLine(ReportBuilder.BuildMarkdown(diag, providerName));
+                sb.AppendLine(ReportBuilder.BuildFactMarkdown(diag, providerName));
                 sb.AppendLine();
                 sb.AppendLine("---");
                 sb.AppendLine();
@@ -165,11 +165,9 @@ public static class Cli
 
             Console.WriteLine($"OpsViz Rework selftest: {snapshot.SourceTitle}");
             Console.WriteLine($"Операций: {all.Count}; объектов: {all.SelectMany(o => new[] { o.SourceName, o.ReceiverName }).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase).Count()}");
-            Console.WriteLine($"Требуют внимания: {diagnoses.Count(d => d.RequiresAttention)}; критичных (нули/нет массы): {diagnoses.Count(d => d.Assessment.HasZeroMass || d.Assessment.HasMissingMass)}; разбаланс: {diagnoses.Count(d => d.HasImbalance)}; ручной ввод: {diagnoses.Count(d => d.HasManualInput)}; не закрыты: {diagnoses.Count(d => d.IsOpen)}");
+            Console.WriteLine($"Нулевая/отсутствующая масса: {diagnoses.Count(d => d.Assessment.HasZeroMass || d.Assessment.HasMissingMass)}; расхождение выше допуска: {diagnoses.Count(d => d.HasImbalance)}; ручной ввод: {diagnoses.Count(d => d.HasManualInput)}; не закрыты: {diagnoses.Count(d => d.IsOpen)}");
             Console.WriteLine($"PI: {providerName ?? "не использовался"}");
             Console.WriteLine($"Отчёт: {Path.GetFullPath(reportPath)}");
-            foreach (var diag in attention.OrderByDescending(d => d.Assessment.Priority))
-                Console.WriteLine($"  [{diag.Severity}] {diag.Operation.SourceName} → {diag.Operation.ReceiverName}: {diag.Verdict}");
             return 0;
         }
         catch (Exception ex)

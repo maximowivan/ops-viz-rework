@@ -410,10 +410,8 @@ public partial class OperationsPage : UserControl
             row.ClearValue(DataGridRow.BackgroundProperty);
             return;
         }
-        IBrush? brush = null;
-        if (OpsGrid.SelectedItems.Contains(item)) brush = SelectedRowBrush;
-        else if (item.IsCritical) brush = CriticalRowBrush;
-        else if (item.IsWarning) brush = WarningRowBrush;
+        // Простая таблица: без цветных подложек по важности — только выделенная строка.
+        IBrush? brush = OpsGrid.SelectedItems.Contains(item) ? SelectedRowBrush : null;
         if (brush is null) row.ClearValue(DataGridRow.BackgroundProperty);
         else row.Background = brush;
     }
