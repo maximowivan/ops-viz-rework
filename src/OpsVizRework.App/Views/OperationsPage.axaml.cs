@@ -55,7 +55,10 @@ public partial class OperationsPage : UserControl
 
     private static readonly string[] TsvHeaders =
     {
-        "Начало", "Конец", "Маршрут", "Продукт", "Масса ист., т", "Масса приём., т", "Δ, т", "Δ, %", "Признак"
+        "Название источника", "Название приёмника", "Время начала", "Время конца",
+        "Продукт по источнику", "Продукт по приёмнику", "Источник", "Приемник",
+        "UID операции", "Тег источника", "Тег приемника",
+        "Ручной ввод массы (ист.)", "Ручной ввод массы (пр.)", "Массы по сменам"
     };
 
     public OperationsPage(MainViewModel vm)
@@ -605,11 +608,37 @@ public partial class OperationsPage : UserControl
         if (e.Source is not Visual source) return null;
         foreach (var control in source.GetSelfAndVisualAncestors().OfType<Control>())
         {
-            if (control is DataGridCell) break;
             if (control.Tag is string key && !string.IsNullOrEmpty(key)) return key;
+            if (control is DataGridCell cell)
+            {
+                var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+                var colProp = typeof(DataGridCell).GetProperty("Column", flags) ?? typeof(DataGridCell).GetProperty("OwningColumn", flags);
+                var column = colProp?.GetValue(cell);
+                var header = column?.GetType().GetProperty("Header", flags)?.GetValue(column) as string;
+                if (!string.IsNullOrEmpty(header)) return HeaderToKey(header);
+            }
         }
         return null;
     }
+
+    private static string? HeaderToKey(string header) => header switch
+    {
+        "Название источника" => "sourceName",
+        "Название приёмника" => "receiverName",
+        "Время начала" => "start",
+        "Время конца" => "end",
+        "Продукт по источнику" => "sourceProduct",
+        "Продукт по приёмнику" => "receiverProduct",
+        "Источник" => "src",
+        "Приемник" => "rcv",
+        "UID операции" => "uid",
+        "Тег источника" => "sourceTag",
+        "Тег приемника" => "receiverTag",
+        "Ручной ввод массы (ист.)" => "manualSource",
+        "Ручной ввод массы (пр.)" => "manualReceiver",
+        "Массы по сменам" => "shiftMasses",
+        _ => null
+    };
 
     private ContextMenu BuildContextMenu()
     {
@@ -809,15 +838,20 @@ public partial class OperationsPage : UserControl
             var op = r.Operation;
             var values = new[]
             {
+                r.SourceName,
+                r.ReceiverName,
                 op.Start == DateTime.MinValue ? "" : op.Start.ToString("dd.MM.yyyy HH:mm:ss"),
                 op.End?.ToString("dd.MM.yyyy HH:mm:ss") ?? "",
-                r.RouteText,
-                r.ProductText,
+                r.SourceProductText,
+                r.ReceiverProductText,
                 Csv.Number(op.SourceMass),
                 Csv.Number(op.ReceiverMass),
-                Csv.Number(op.Delta),
-                Csv.Number(op.DeltaPct),
-            r.IsNormal ? "массы в норме" : r.IssueLabel
+                r.UidText,
+                r.SourceTagText,
+                r.ReceiverTagText,
+                r.SourceManualText,
+                r.ReceiverManualText,
+                r.ShiftMassesText
             };
             sb.AppendLine(string.Join('\t', values.Select(CleanTsv)));
         }
@@ -831,15 +865,20 @@ public partial class OperationsPage : UserControl
         var op = row.Operation;
         return columnKey switch
         {
-            "start" => op.End is { } end
-                ? $"{row.StartFullText} → {end:dd.MM.yyyy HH:mm:ss}"
-                : $"{row.StartFullText} (не закрыта)",
-            "route" => row.RouteText,
+            "sourceName" => row.SourceName,
+            "receiverName" => row.ReceiverName,
+            "start" => op.Start == DateTime.MinValue ? "" : row.StartFullText,
+            "end" => op.End?.ToString("dd.MM.yyyy HH:mm:ss") ?? "",
+            "sourceProduct" => row.SourceProductText,
+            "receiverProduct" => row.ReceiverProductText,
             "src" => Csv.Number(op.SourceMass),
             "rcv" => Csv.Number(op.ReceiverMass),
-            "delta" => Csv.Number(op.Delta),
-            "pct" => Csv.Number(op.DeltaPct),
-            "flag" => row.IsNormal ? "массы в норме" : row.IssueLabel,
+            "uid" => row.UidText,
+            "sourceTag" => row.SourceTagText,
+            "receiverTag" => row.ReceiverTagText,
+            "manualSource" => row.SourceManualText,
+            "manualReceiver" => row.ReceiverManualText,
+            "shiftMasses" => row.ShiftMassesText,
             _ => null
         };
     }

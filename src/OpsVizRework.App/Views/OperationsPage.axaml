@@ -275,7 +275,7 @@
               <SolidColorBrush x:Key="DataGridCurrencyVisualPrimaryBrush" Color="#00FFFFFF" />
             </DataGrid.Resources>
             <DataGrid.Columns>
-              <!-- Отметка -->
+              <!-- Отметка (функциональная колонка, не из Excel) -->
               <DataGridTemplateColumn Header="" Width="32" CanUserSort="False" CanUserResize="False">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
@@ -294,90 +294,21 @@
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
 
-              <!-- Начало / конец -->
-              <DataGridTemplateColumn Header="Начало" Width="92" SortMemberPath="Start">
-                <DataGridTemplateColumn.CellTemplate>
-                  <DataTemplate>
-                    <StackPanel Tag="start" Margin="10,0,4,0" VerticalAlignment="Center" Spacing="2" ToolTip.Tip="{Binding StartFullText}">
-                      <TextBlock Text="{Binding TimeText}" FontFamily="Bahnschrift, Segoe UI" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" />
-                      <StackPanel Orientation="Horizontal" Spacing="3" IsVisible="{Binding !IsOpen}">
-                        <TextBlock Text="→" FontSize="10.5" Foreground="{StaticResource FaintBrush}" />
-                        <TextBlock Text="{Binding EndText}" FontSize="10.5" Foreground="{StaticResource MutedBrush}" />
-                      </StackPanel>
-                      <TextBlock Text="не закрыта" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource InfoBrush}" IsVisible="{Binding IsOpen}" />
-                    </StackPanel>
-                  </DataTemplate>
-                </DataGridTemplateColumn.CellTemplate>
-              </DataGridTemplateColumn>
-
-              <!-- Маршрут + продукт -->
-              <DataGridTemplateColumn Header="Маршрут" Width="*" MinWidth="120" SortMemberPath="RouteText">
-                <DataGridTemplateColumn.CellTemplate>
-                  <DataTemplate>
-                    <StackPanel Tag="route" Margin="10,0,10,0" VerticalAlignment="Center" Spacing="2">
-                      <TextBlock Text="{Binding RouteText}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}"
-                                 TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RouteText}" />
-                      <TextBlock Text="{Binding ProductText}" FontSize="11.5" Foreground="{StaticResource MutedBrush}"
-                                 TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProductText}" VerticalAlignment="Center" />
-                    </StackPanel>
-                  </DataTemplate>
-                </DataGridTemplateColumn.CellTemplate>
-              </DataGridTemplateColumn>
-
-              <!-- Масса источника -->
-              <DataGridTemplateColumn Header="Масса ист., т" Width="96" SortMemberPath="SourceMassValue">
-                <DataGridTemplateColumn.CellTemplate>
-                  <DataTemplate>
-                    <TextBlock Tag="src" Text="{Binding SourceMassText}" FontFamily="Bahnschrift, Segoe UI" FontSize="12.5" FontWeight="SemiBold"
-                               Foreground="{Binding SourceMassValue, Converter={StaticResource MassFg}}"
-                               HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,11,0"
-                               ToolTip.Tip="{Binding SourceMassText}" />
-                  </DataTemplate>
-                </DataGridTemplateColumn.CellTemplate>
-              </DataGridTemplateColumn>
-
-              <!-- Масса приёмника -->
-              <DataGridTemplateColumn Header="Масса приём., т" Width="112" SortMemberPath="ReceiverMassValue">
-                <DataGridTemplateColumn.CellTemplate>
-                  <DataTemplate>
-                    <TextBlock Tag="rcv" Text="{Binding ReceiverMassText}" FontFamily="Bahnschrift, Segoe UI" FontSize="12.5" FontWeight="SemiBold"
-                               Foreground="{Binding ReceiverMassValue, Converter={StaticResource MassFg}}"
-                               HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,11,0"
-                               ToolTip.Tip="{Binding ReceiverMassText}" />
-                  </DataTemplate>
-                </DataGridTemplateColumn.CellTemplate>
-              </DataGridTemplateColumn>
-
-              <!-- Δ, т -->
-              <DataGridTemplateColumn Header="Δ, т" Width="80" SortMemberPath="Operation.Delta">
-                <DataGridTemplateColumn.CellTemplate>
-                  <DataTemplate>
-                    <TextBlock Tag="delta" Text="{Binding Operation.Delta, Converter={StaticResource DeltaSigned}}" FontFamily="Bahnschrift, Segoe UI" FontSize="12.5" FontWeight="SemiBold"
-                               Foreground="{StaticResource InkBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,11,0" />
-                  </DataTemplate>
-                </DataGridTemplateColumn.CellTemplate>
-              </DataGridTemplateColumn>
-
-              <!-- Δ, % -->
-              <DataGridTemplateColumn Header="Δ, %" Width="64" SortMemberPath="DeltaPctValue">
-                <DataGridTemplateColumn.CellTemplate>
-                  <DataTemplate>
-                    <TextBlock Tag="pct" Text="{Binding DeltaPctText}" FontFamily="Bahnschrift, Segoe UI" FontSize="12.5" FontWeight="SemiBold"
-                               Foreground="{StaticResource InkBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,11,0" ToolTip.Tip="{Binding DeltaPctText}" />
-                  </DataTemplate>
-                </DataGridTemplateColumn.CellTemplate>
-              </DataGridTemplateColumn>
-
-              <!-- Признак -->
-              <DataGridTemplateColumn Header="Признак" Width="130" SortMemberPath="Priority">
-                <DataGridTemplateColumn.CellTemplate>
-                  <DataTemplate>
-                    <TextBlock Tag="flag" Text="{Binding IssueLabel, Converter={StaticResource FlagLabel}}" FontSize="12"
-                               Foreground="{StaticResource InkSoftBrush}" TextTrimming="CharacterEllipsis"
-                               HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,4,0" MaxWidth="140" ToolTip.Tip="{Binding IssueLabel}" />
-                  </DataTemplate>
-                </DataGridTemplateColumn.CellTemplate>
-              </DataGridTemplateColumn>
+              <!-- Колонки 1:1 как в Excel-выгрузке «Операции» (без Δ, т / Δ, % / Признак) -->
+              <DataGridTextColumn Header="Название источника" Binding="{Binding SourceName}" Width="240" SortMemberPath="SourceName" />
+              <DataGridTextColumn Header="Название приёмника" Binding="{Binding ReceiverName}" Width="240" SortMemberPath="ReceiverName" />
+              <DataGridTextColumn Header="Время начала" Binding="{Binding StartFullText}" Width="138" SortMemberPath="Start" />
+              <DataGridTextColumn Header="Время конца" Binding="{Binding EndFullText}" Width="138" SortMemberPath="End" />
+              <DataGridTextColumn Header="Продукт по источнику" Binding="{Binding SourceProductText}" Width="170" SortMemberPath="Operation.SourceProduct" />
+              <DataGridTextColumn Header="Продукт по приёмнику" Binding="{Binding ReceiverProductText}" Width="170" SortMemberPath="Operation.ReceiverProduct" />
+              <DataGridTextColumn Header="Источник" Binding="{Binding SourceMassText}" Width="96" SortMemberPath="SourceMassValue" />
+              <DataGridTextColumn Header="Приемник" Binding="{Binding ReceiverMassText}" Width="96" SortMemberPath="ReceiverMassValue" />
+              <DataGridTextColumn Header="UID операции" Binding="{Binding UidText}" Width="150" SortMemberPath="Uid" />
+              <DataGridTextColumn Header="Тег источника" Binding="{Binding SourceTagText}" Width="210" SortMemberPath="SourceTag" />
+              <DataGridTextColumn Header="Тег приемника" Binding="{Binding ReceiverTagText}" Width="210" SortMemberPath="ReceiverTag" />
+              <DataGridTextColumn Header="Ручной ввод массы (ист.)" Binding="{Binding SourceManualText}" Width="130" SortMemberPath="ManualSourceValue" />
+              <DataGridTextColumn Header="Ручной ввод массы (пр.)" Binding="{Binding ReceiverManualText}" Width="130" SortMemberPath="ManualReceiverValue" />
+              <DataGridTextColumn Header="Массы по сменам" Binding="{Binding ShiftMassesText}" Width="130" SortMemberPath="Operation.ShiftMasses" />
             </DataGrid.Columns>
           </DataGrid>
 

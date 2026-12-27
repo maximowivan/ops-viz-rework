@@ -834,10 +834,9 @@ public partial class SchemaPage : UserControl
 
     private void UpdateHeader()
     {
-        var attention = _graph?.AttentionOperationCount ?? 0;
         if (_graph is null || _graph.Nodes.Count == 0)
         {
-        SubtitleText.Text = "Объекты учёта (резервуары, установки, линии) и потоки массы за выбранный период";
+        SubtitleText.Text = "Объекты учёта (резервуары и установки) и потоки массы за выбранный период";
             AttentionPill.IsVisible = false;
             return;
         }
@@ -852,22 +851,8 @@ public partial class SchemaPage : UserControl
         if (_vm.HiddenCount > 0) parts.Add($"скрыто объектов: {_vm.HiddenCount}");
         SubtitleText.Text = string.Join(" · ", parts);
 
-        if (attention > 0)
-        {
-            var crit = _graph.CriticalOperationCount;
-            var warn = _graph.WarningOperationCount;
-            AttentionPill.IsVisible = true;
-            AttentionPillText.Text = $"Требуют внимания: {attention}" +
-                                     (crit > 0 && warn > 0 ? $" (критично {crit} · разбаланс {warn})"
-                                         : crit > 0 ? $" (критично {crit})"
-                                         : $" (разбаланс {warn})");
-            AttentionPill.Classes.Set("critical", crit > 0);
-            AttentionPill.Classes.Set("warning", crit == 0);
-        }
-        else
-        {
-            AttentionPill.IsVisible = false;
-        }
+        // Схема — только объекты и потоки; сводок «требуют внимания/критично/разбаланс» здесь нет.
+        AttentionPill.IsVisible = false;
     }
 
     private void UpdateLegend()
@@ -948,10 +933,6 @@ public partial class SchemaPage : UserControl
         LegendPanel.Children.Add(LegendSeparator());
         LegendPanel.Children.Add(LegendItem(null, "толщина линии — масса", MutedBrush));
         if (_graph.Edges.Any(e => e.IsBack)) LegendPanel.Children.Add(LegendItem(DashSample(), "возвратный поток", MutedBrush));
-        if (_graph.CriticalOperationCount > 0)
-            LegendPanel.Children.Add(LegendItem(DotSample(GraphPalette.Danger), $"критично: {_graph.CriticalOperationCount}", DangerBrush));
-        if (_graph.WarningOperationCount > 0)
-            LegendPanel.Children.Add(LegendItem(DotSample(GraphPalette.Warning), $"разбаланс: {_graph.WarningOperationCount}", WarningBrush));
     }
 
     /// <summary>Содержимое выпадающего списка «Ещё N продуктов»: все продукты с цветом и суммарной массой.</summary>
@@ -1192,11 +1173,10 @@ public partial class SchemaPage : UserControl
         BuildStats(
             ("приход", TonsShort(node.InMass), null),
             ("расход", TonsShort(node.OutMass), null),
-            ("операций", node.Operations.Count.ToString(Ru), node.AttentionOps > 0 ? $"проблемных: {node.AttentionOps}" : null));
+            ("операций", node.Operations.Count.ToString(Ru), null));
 
         OverlayChips.Children.Clear();
-        AddStatusChips(node.CriticalOps, node.WarningOps, node.ManualOps, node.OpenOps);
-        OverlayChips.IsVisible = OverlayChips.Children.Count > 0;
+        OverlayChips.IsVisible = false;
 
         OverlayOpsHeader.Text = "ОПЕРАЦИИ ОБЪЕКТА" + (node.Operations.Count > 0 ? " · " + node.Operations.Count : "");
         OverlayOpsHint.Text = "клик — открыть разбор справа";
@@ -1218,13 +1198,11 @@ public partial class SchemaPage : UserControl
 
         BuildStats(
             ("масса", TonsShort(edge.Mass), edge.Count > 1 ? $"средняя {TonsShort(edge.Mass / edge.Count)}" : "за операцию"),
-            ("операций", edge.Count.ToString(Ru), edge.AttentionOps > 0 ? $"проблемных: {edge.AttentionOps}" : null),
-            ("проблемных", edge.AttentionOps.ToString(Ru), edge.AttentionOps > 0 ? "критичных + разбаланс" : "нет"));
+            ("операций", edge.Count.ToString(Ru), null));
 
         OverlayChips.Children.Clear();
         foreach (var kv in edge.Products.OrderByDescending(p => p.Value).ThenBy(p => p.Key, StringComparer.OrdinalIgnoreCase))
             AddProductChip(kv.Key, TonsShort(kv.Value));
-        AddStatusChips(edge.CriticalOps, edge.WarningOps, edge.ManualOps, edge.OpenOps);
         OverlayChips.IsVisible = OverlayChips.Children.Count > 0;
 
         OverlayOpsHeader.Text = "ОПЕРАЦИИ СВЯЗИ" + (edge.Ops.Count > 0 ? " · " + edge.Ops.Count : "");
@@ -1415,28 +1393,6 @@ public partial class SchemaPage : UserControl
             Foreground = InkSoftBrush,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 6, 0)
-        });
-
-        var critical = row.IsCritical;
-        var warning = row.IsWarning && !critical;
-        var info = !row.IsNormal && !critical && !warning;
-        var badgeText = row.IsNormal ? "норма" : row.IssueLabel;
-        var badgeFg = critical ? GraphPalette.Danger : warning ? GraphPalette.Warning : info ? GraphPalette.Info : GraphPalette.Success;
-        var badgeBg = critical ? GraphPalette.DangerSoft : warning ? GraphPalette.WarningSoft : info ? GraphPalette.InfoSoft : GraphPalette.SuccessSoft;
-        top.Children.Add(new Border
-        {
-            Background = new ImmutableSolidColorBrush(badgeBg),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(6, 1, 6, 2),
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = new TextBlock
-            {
-                Text = badgeText,
-                FontFamily = UiFont,
-                FontSize = 10,
-                FontWeight = FontWeight.SemiBold,
-                Foreground = new ImmutableSolidColorBrush(badgeFg)
-            }
         });
 
         if (row.IsMarked)

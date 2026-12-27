@@ -11,9 +11,9 @@
     <RootNamespace>OpsVizRework</RootNamespace>
     <AssemblyName>OpsVizRework</AssemblyName>
     <Product>OpsViz Rework</Product>
-    <Version>3.3.0</Version>
-    <FileVersion>3.3.0.0</FileVersion>
-    <InformationalVersion>3.3.0</InformationalVersion>
+    <Version>3.4.0</Version>
+    <FileVersion>3.4.0.0</FileVersion>
+    <InformationalVersion>3.4.0</InformationalVersion>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <NoWarn>$(NoWarn);CA1416;AVLN3001</NoWarn>
   </PropertyGroup>

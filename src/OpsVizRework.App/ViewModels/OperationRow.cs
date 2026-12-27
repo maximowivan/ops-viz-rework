@@ -67,6 +67,16 @@ public sealed partial class OperationRow : ObservableObject
     public DateTime? End => Operation.End;
 
     public string ProductShort => FirstNonEmpty(Operation.SourceProduct, Operation.ReceiverProduct, "—");
+    public string SourceProductText => FirstNonEmpty(Operation.SourceProduct, "—");
+    public string ReceiverProductText => FirstNonEmpty(Operation.ReceiverProduct, "—");
+    public string UidText => string.IsNullOrWhiteSpace(Operation.Uid) ? "—" : Operation.Uid!.Trim();
+    public string SourceTagText => string.IsNullOrWhiteSpace(Operation.SourceTag) ? "—" : Operation.SourceTag!.Trim();
+    public string ReceiverTagText => string.IsNullOrWhiteSpace(Operation.ReceiverTag) ? "—" : Operation.ReceiverTag!.Trim();
+    public double? ManualSourceValue => Operation.ManualSourceMass;
+    public double? ManualReceiverValue => Operation.ManualReceiverMass;
+    public string SourceManualText => Operation.ManualSourceMass is > 0 ? Num.Mass(Operation.ManualSourceMass) : "—";
+    public string ReceiverManualText => Operation.ManualReceiverMass is > 0 ? Num.Mass(Operation.ManualReceiverMass) : "—";
+    public string ShiftMassesText => string.IsNullOrWhiteSpace(Operation.ShiftMasses) ? "—" : Operation.ShiftMasses!.Trim();
     public string ProductText
     {
         get

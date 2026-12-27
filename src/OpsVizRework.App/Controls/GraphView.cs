@@ -719,14 +719,12 @@ public sealed class GraphView : Control
         if (node is not null)
         {
             var text = node.Name + "\n" + node.Kind.Label() + " · операций: " + node.Operations.Count;
-            if (node.AttentionOps > 0) text += " · проблемных: " + node.AttentionOps;
             ToolTip.SetTip(this, text);
         }
         else if (edge is not null)
         {
             var text = edge.Src.Name + " → " + edge.Dst.Name + "\n" + edge.MainProduct + " · " + TonsShort(edge.Mass) + " · операций: " + edge.Count;
             if (edge.IsBack) text += " · возвратный поток";
-            if (edge.AttentionOps > 0) text += " · проблемных: " + edge.AttentionOps;
             ToolTip.SetTip(this, text);
         }
         else
@@ -1180,7 +1178,8 @@ public sealed class GraphView : Control
     private void DrawNodeBadges(DrawingContext context, FlowNode node, double opacity, bool showText)
     {
         var hasMarks = _nodeMarks.TryGetValue(node, out var marks) && marks.Count > 0;
-        if (node.AttentionOps == 0 && !hasMarks) return;
+        // Пометки проблем (критично/разбаланс) на схеме не рисуем — только отметки пользователя.
+        if (!hasMarks || marks is null) return;
 
         var sx = node.X * _scale + _offsetX;
         var sy = node.Y * _scale + _offsetY;
@@ -1195,34 +1194,22 @@ public sealed class GraphView : Control
                 // Компактный обзор: вместо крупных плашек — цветные точки, чтобы не перекрывать соседей.
                 var cx = right - 3;
                 var cy = top + 4;
-                if (node.CriticalOps > 0) { context.DrawEllipse(CriticalPillBrush, PillBorderPen, new Point(cx, cy), 4.4, 4.4); cx -= 9; }
-                if (node.WarningOps > 0) { context.DrawEllipse(WarningPillBrush, PillBorderPen, new Point(cx, cy), 4.4, 4.4); cx -= 9; }
-                if (hasMarks && marks is not null)
+                var count = Math.Min(marks.Count, 4);
+                for (var k = 0; k < count; k++)
                 {
-                    var count = Math.Min(marks.Count, 4);
-                    for (var k = 0; k < count; k++)
-                    {
-                        context.DrawEllipse(GraphPalette.MarkDotBrush(marks[k]), PillBorderPen, new Point(cx, cy), 3.8, 3.8);
-                        cx -= 8.4;
-                    }
+                    context.DrawEllipse(GraphPalette.MarkDotBrush(marks[k]), PillBorderPen, new Point(cx, cy), 3.8, 3.8);
+                    cx -= 8.4;
                 }
                 return;
             }
 
-            if (node.CriticalOps > 0)
-                right = DrawCountPill(context, right, top, node.CriticalOps, CriticalPillBrush, showText ? "!" : "");
-            if (node.WarningOps > 0)
-                right = DrawCountPill(context, right, top, node.WarningOps, WarningPillBrush, showText ? "Δ" : "");
-            if (hasMarks && marks is not null)
+            var markCount = Math.Min(marks.Count, 4);
+            for (var k = 0; k < markCount; k++)
             {
-                var count = Math.Min(marks.Count, 4);
-                for (var k = 0; k < count; k++)
-                {
-                    var cx = right - 5;
-                    var cy = top + 8;
-                    context.DrawEllipse(GraphPalette.MarkDotBrush(marks[k]), MarkDotPen, new Point(cx, cy), 4.8, 4.8);
-                    right -= 10;
-                }
+                var cx = right - 5;
+                var cy = top + 8;
+                context.DrawEllipse(GraphPalette.MarkDotBrush(marks[k]), MarkDotPen, new Point(cx, cy), 4.8, 4.8);
+                right -= 10;
             }
         }
     }
