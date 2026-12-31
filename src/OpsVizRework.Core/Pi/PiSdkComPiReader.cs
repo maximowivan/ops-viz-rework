@@ -2,6 +2,8 @@ using System.Collections;
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text;
+using OpsVizRework.Core.Config;
 
 namespace OpsVizRework.Core.Pi;
 
@@ -99,7 +101,8 @@ internal sealed class PiSdkComPiReader : IPiPointReader
         public int cNamedArgs;
     }
 
-    private const short VtEmpty = 0, VtNull = 1, VtI4 = 3, VtR8 = 5, VtDate = 7, VtBstr = 8, VtDispatch = 9, VtError = 10, VtUnknown = 13;
+    private const short VtEmpty = 0, VtNull = 1, VtI4 = 3, VtR8 = 5, VtDate = 7, VtBstr = 8, VtDispatch = 9, VtError = 10, VtBool = 11, VtUnknown = 13;
+    private static readonly object MissingArg = new();
     private const int DispEParamNotFound = unchecked((int)0x80020004);
     private const int DispEMemberNotFound = unchecked((int)0x80020003);
     private const int DispEException = unchecked((int)0x80020009);
@@ -121,6 +124,9 @@ internal sealed class PiSdkComPiReader : IPiPointReader
             case VtI4:
             case VtError:
                 Marshal.WriteInt32(ptr, 8, i);
+                break;
+            case VtBool:
+                Marshal.WriteInt16(ptr, 8, (short)i);
                 break;
             case VtDispatch:
             case VtUnknown:
@@ -377,7 +383,7 @@ internal sealed class PiSdkComPiReader : IPiPointReader
         try
         {
             var data = ResolveData(requestedTag);
-            var items = ReadRecordedValues(data, from, to);
+            var items = ReadRecordedValues(data, from, to, requestedTag);
             var points = PiArchiveRange.ToPoints(
                 items, from, to, out var missingTime, out var inRangeWithTime, out var missingValue, out var failed);
             if (points.Count == 0)
@@ -401,7 +407,7 @@ internal sealed class PiSdkComPiReader : IPiPointReader
         }
     }
 
-    private static List<object> ReadRecordedValues(object data, DateTime from, DateTime to)
+    private static List<object> ReadRecordedValues(object data, DateTime from, DateTime to, string tag)
     {
         var errors = new List<string>();
         foreach (var attempt in BuildRecordedValueAttempts(from, to))
@@ -423,7 +429,9 @@ internal sealed class PiSdkComPiReader : IPiPointReader
             }
             return items;
         }
-        throw new PiException("RecordedValues не вызвался: " + PiArchiveRange.Summarize(errors));
+        WriteRangeErrorLog(tag, from, to, errors);
+        throw new PiException("RecordedValues не вызвался: " + PiArchiveRange.Summarize(errors, 3) +
+                              " | Подробности всех попыток: " + Path.Combine(AppPaths.DataDirectory, "pi-range-error.txt"));
     }
 
     private static List<(string Label, object?[] Args)> BuildRecordedValueAttempts(DateTime from, DateTime to)
@@ -434,9 +442,12 @@ internal sealed class PiSdkComPiReader : IPiPointReader
         var formats = new (string Label, Func<DateTime, object> Convert)[]
         {
             ("BSTR dd.MM.yyyy HH:mm:ss", t => t.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture)),
+            ("BSTR dd.MM.yyyy HH:mm", t => t.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)),
             ("BSTR yyyy-MM-dd HH:mm:ss", t => t.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)),
+            ("BSTR yyyy-MM-ddTHH:mm:ss", t => t.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture)),
             ("BSTR MM/dd/yyyy HH:mm:ss", t => t.ToString("MM/dd/yyyy HH:mm:ss", CultureInfo.InvariantCulture)),
             ("BSTR dd-MMM-yyyy HH:mm:ss", t => t.ToString("dd-MMM-yyyy HH:mm:ss", CultureInfo.InvariantCulture)),
+            ("BSTR dd/MM/yyyy HH:mm:ss", t => t.ToString("dd/MM/yyyy HH:mm:ss", CultureInfo.InvariantCulture)),
             ("VT_DATE", t => t),
         };
         var attempts = new List<(string Label, object?[] Args)>();
@@ -444,18 +455,55 @@ internal sealed class PiSdkComPiReader : IPiPointReader
         {
             var start = format.Convert(from);
             var end = format.Convert(to);
-            // Основной вариант из VBA-примера OSIsoft: myTag.Data.RecordedValues(startTime, endTime, btOutside).
+            // Синтаксис PI SDK: RecordedValues StartTime, EndTime, BoundaryType,
+            // [FilterExp], [ShowFiltered], [AsyncStatus]. VBA-пример OSIsoft:
+            // myTag.Data.RecordedValues(startTime, endTime, btOutside).
             foreach (var boundary in boundaries)
+            {
                 attempts.Add(($"RecordedValues(from,to,{boundary}); {format.Label}", new object?[] { start, end, boundary }));
-            // Без boundary (необязательный аргумент).
-            attempts.Add(($"RecordedValues(from,to); {format.Label}", new object?[] { start, end }));
-            // С необязательным четвёртым аргументом: фильтр = null, затем числовой лимит 0.
-            foreach (var boundary in boundaries)
+                // Полный набор аргументов с пропущенными необязательными (DISP_E_PARAMNOTFOUND).
+                attempts.Add(($"RecordedValues(from,to,{boundary},missing,missing,missing); {format.Label}", new object?[] { start, end, boundary, MissingArg, MissingArg, MissingArg }));
+                // Явные null/false для FilterExp/ShowFiltered/AsyncStatus.
+                attempts.Add(($"RecordedValues(from,to,{boundary},null,false,null); {format.Label}", new object?[] { start, end, boundary, null, false, null }));
+                attempts.Add(($"RecordedValues(from,to,{boundary},\"\",false,null); {format.Label}", new object?[] { start, end, boundary, "", false, null }));
+                // Укороченные варианты (nullable optionals).
                 attempts.Add(($"RecordedValues(from,to,{boundary},null); {format.Label}", new object?[] { start, end, boundary, null }));
-            foreach (var boundary in boundaries)
-                attempts.Add(($"RecordedValues(from,to,{boundary},0); {format.Label}", new object?[] { start, end, boundary, 0 }));
+                attempts.Add(($"RecordedValues(from,to,{boundary},null,false); {format.Label}", new object?[] { start, end, boundary, null, false }));
+            }
+            // Без boundary (на случай реализации с необязательным boundary).
+            attempts.Add(($"RecordedValues(from,to); {format.Label}", new object?[] { start, end }));
+            attempts.Add(($"RecordedValues(from,to,missing,missing,missing,missing); {format.Label}", new object?[] { start, end, MissingArg, MissingArg, MissingArg, MissingArg }));
         }
         return attempts;
+    }
+
+    private static void WriteRangeErrorLog(string tag, DateTime from, DateTime to, IReadOnlyList<string> errors)
+    {
+        try
+        {
+            var path = Path.Combine(AppPaths.DataDirectory, "pi-range-error.txt");
+            var sb = new StringBuilder();
+            sb.AppendLine($"Время: {DateTime.Now:dd.MM.yyyy HH:mm:ss}");
+            sb.AppendLine($"Тег: {tag}");
+            sb.AppendLine($"Диапазон: {from:dd.MM.yyyy HH:mm:ss} — {to:dd.MM.yyyy HH:mm:ss}");
+            sb.AppendLine($"Процесс: {(Environment.Is64BitProcess ? "64-бит" : "32-бит")}");
+            foreach (var name in new[] { "PISDK", "PISDKCommon", "PISDKDlg", "Interop.PISDK" })
+            {
+                try
+                {
+                    var asm = Assembly.Load(name);
+                    sb.AppendLine($"Сборка {name}: {asm.FullName}");
+                }
+                catch (Exception ex) { sb.AppendLine($"Сборка {name}: не загружена ({ex.GetType().Name})"); }
+            }
+            sb.AppendLine($"Попыток: {errors.Count}");
+            foreach (var e in errors) sb.AppendLine("  " + e);
+            File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
+        }
+        catch
+        {
+            // журнал диагностики не должен скрывать исходную ошибку
+        }
     }
 
     private static bool TryEnumerateComValues(object collection, out List<object> items, out string error)
@@ -527,14 +575,11 @@ internal sealed class PiSdkComPiReader : IPiPointReader
 
     private static bool TryInvokeDispatchMethod(object target, string member, object?[] args, out object? result, out string error)
     {
-        if (TryInvokeRaw(target, member, args, 1, out result, out error, out var hr)) return true;
-        if (hr == DispEMemberNotFound)
-        {
-            // Некоторые IDispatch-серверы отдают параметризованные методы только с combined flags.
-            var first = error;
-            if (TryInvokeRaw(target, member, args, 3, out result, out error, out _)) return true;
-            error = first + "; wFlags=3: " + error;
-        }
+        // PI SDK — dual-интерфейс: пробуем и DISPATCH_METHOD (1), и combined (3).
+        if (TryInvokeRaw(target, member, args, 1, out result, out error, out _)) return true;
+        var first = error;
+        if (TryInvokeRaw(target, member, args, 3, out result, out error, out _)) return true;
+        error = "wFlags=1: " + first + "; wFlags=3: " + error;
         return false;
     }
 
@@ -604,6 +649,12 @@ internal sealed class PiSdkComPiReader : IPiPointReader
                     {
                         case null:
                             WriteVariant(ptr, VtNull);
+                            break;
+                        case var missing when ReferenceEquals(missing, MissingArg):
+                            WriteVariant(ptr, VtError, i: DispEParamNotFound);
+                            break;
+                        case bool bv:
+                            WriteVariant(ptr, VtBool, i: bv ? -1 : 0);
                             break;
                         case DateTime dt:
                             WriteVariant(ptr, VtDate, d: dt.ToOADate());

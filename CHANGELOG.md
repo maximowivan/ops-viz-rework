@@ -1,5 +1,23 @@
 # OpsViz Rework — история версий
 
+## 3.4.1 — 2026-12-31
+
+- **Диагностика `RecordedValues` и расширение вариантов вызова.** После фикса BSTR на работе
+  снова была ошибка чтения архива, но без деталей. Теперь при отказе всех попыток
+  `RecordedValues` полный журнал (тег, диапазон, разрядность, какие сборки PISDK загрузились,
+  все попытки с сигнатурой/форматом времени/boundary/wFlags/HRESULT/argErr/текстом ошибки)
+  пишется в `%AppData%\OpsVizRework\pi-range-error.txt`; в карточке тега остаётся краткая
+  ошибка со ссылкой на файл.
+- **Новые варианты вызова по документации PI SDK:** `RecordedValues(StartTime, EndTime,
+  BoundaryType, [FilterExp], [ShowFiltered], [AsyncStatus])` — добавлены полные 6-аргументные
+  вызовы с пропущенными необязательными (`DISP_E_PARAMNOTFOUND`), с `null`/`false`,
+  с `""`/`false`; 4- и 5-аргументные; boundary как раньше перебираются из Interop PISDK или
+  1,2,0,3,4; времена — BSTR `dd.MM.yyyy HH:mm:ss`, `dd.MM.yyyy HH:mm`, `yyyy-MM-dd HH:mm:ss`,
+  `yyyy-MM-ddTHH:mm:ss`, `MM/dd/yyyy HH:mm:ss`, `dd-MMM-yyyy HH:mm:ss`,
+  `dd/MM/yyyy HH:mm:ss`; добавлена поддержка `VT_BOOL` и пропущенных аргументов; при отказе
+  wFlags=1 пробуется wFlags=3 (combined).
+- Остальное — как в 3.4.0 (схема без пометок проблем, таблица Операций по структуре Excel).
+
 ## 3.4.0 — 2026-12-27
 
 - **Схема без пометок проблем.** Убраны бейджи «! N» и «Δ N» на узлах, сводка «Требуют
