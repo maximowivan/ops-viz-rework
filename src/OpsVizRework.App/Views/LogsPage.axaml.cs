@@ -13,13 +13,13 @@ using OpsVizRework.ViewModels;
 namespace OpsVizRework.Views;
 
 /// <summary>
-/// Вкладка «Логи»: список файлов журналов из папки (по умолчанию \\pioms\Logs — log, log.txt,
+/// Вкладка «Логи»: список файлов журналов из папки (по умолчанию \\pioms\Log — log, log.txt,
 /// log.txt.N…), просмотр содержимого выбранного файла и поиск по всем файлам (например, по UID
 /// операции). Клик по результату открывает файл и прокручивает к найденной строке.
 /// </summary>
 public partial class LogsPage : UserControl
 {
-    private const string DefaultSearchHint = "Введите запрос и нажмите «Найти» (или Enter). Поиск идёт по всем файлам в папке.";
+    private const string DefaultSearchHint = "Введите запрос и нажмите «Найти» (или Enter). Ищет по последним файлам: число — в поле «Файлов:», по умолчанию 1.";
 
     private static readonly IBrush MatchLineBrush = new SolidColorBrush(Color.Parse("#FFF7D6"));
     private static readonly IBrush TargetLineBrush = new SolidColorBrush(Color.Parse("#FFE08A"));
@@ -41,6 +41,7 @@ public partial class LogsPage : UserControl
     private bool _loadingDirectory;
     private bool _searching;
     private bool _initialized;
+    private bool _syncingLimit;
     private int _openVersion;
 
     public LogsPage(MainViewModel vm)
@@ -50,6 +51,9 @@ public partial class LogsPage : UserControl
         FileList.ItemsSource = _files;
         ResultsList.ItemsSource = _results;
         PathBox.Text = _main.LogsDirectory;
+        _syncingLimit = true;
+        try { FileLimitBox.Value = Math.Clamp(_main.LogsSearchFileLimit, 1, 100_000); }
+        finally { _syncingLimit = false; }
         AttachedToVisualTree += (_, _) => EnsureLoaded();
     }
 
@@ -366,8 +370,6 @@ public partial class LogsPage : UserControl
     {
         if (!string.IsNullOrEmpty(SearchBox.Text)) SearchBox.Text = "";
         ClearSearchState(reloadFile: true);
-        SearchStatusText.Foreground = MutedBrush;
-        SearchStatusText.Text = DefaultSearchHint;
     }
 
     private void ClearSearchState(bool reloadFile)
@@ -392,8 +394,26 @@ public partial class LogsPage : UserControl
         ResultsList.IsVisible = false;
         ResultsSummaryText.Text = "";
         foreach (var f in _files) f.MatchCount = 0;
+        SearchStatusText.Foreground = MutedBrush;
+        SearchStatusText.Text = DefaultSearchHint;
         UpdateButtons();
         if (reloadFile && _currentFile is not null) _ = OpenFileAsync(_currentFile, null);
+    }
+
+    private void FileLimitBox_ValueChanged(object? sender, NumericUpDownValueChangedEventArgs e)
+    {
+        if (_syncingLimit) return;
+        var value = FileLimitBox.Value.HasValue
+            ? (int)Math.Clamp(FileLimitBox.Value.Value, 1, 100_000)
+            : _main.LogsSearchFileLimit;
+        _main.SetLogsSearchFileLimit(value);
+    }
+
+    private int GetFileLimit()
+    {
+        if (FileLimitBox.Value.HasValue)
+            return (int)Math.Clamp(FileLimitBox.Value.Value, 1, 100_000);
+        return Math.Clamp(_main.LogsSearchFileLimit, 1, 100_000);
     }
 
     private async Task RunSearchAsync()
@@ -440,7 +460,11 @@ public partial class LogsPage : UserControl
 
         try
         {
-            var files = _files.Select(f => f.Info).ToList();
+            var allFiles = _files.ToList();
+            var limit = GetFileLimit();
+            var candidates = allFiles.Take(limit).ToList();
+            var files = candidates.Select(f => f.Info).ToList();
+            var totalFiles = allFiles.Count;
             var result = await Task.Run(() => LogFiles.Search(files, query, LogFiles.DefaultMaxMatches, token,
                 (done, total) => Dispatcher.UIThread.Post(() =>
                 {
@@ -475,7 +499,9 @@ public partial class LogsPage : UserControl
 
             var matchedText = $"{result.Matches.Count} {Plural(result.Matches.Count, "совпадение", "совпадения", "совпадений")}" +
                               (result.Truncated ? $" (показаны первые {result.Matches.Count})" : "") +
-                              $" · файлов с совпадениями: {result.MatchedFiles} из {result.FilesTotal}";
+                              $" · проверено файлов: {result.FilesScanned} из {totalFiles}" +
+                              (candidates.Count < totalFiles ? $" (последние {candidates.Count})" : "") +
+                              $" · с совпадениями: {result.MatchedFiles}";
             ResultsSummaryText.Text = matchedText;
             ResultsEmptyText.Text = result.Matches.Count == 0
                 ? (result.SkippedFiles > 0 ? "Ничего не найдено (часть файлов не удалось прочитать)." : "Ничего не найдено.")
@@ -484,8 +510,8 @@ public partial class LogsPage : UserControl
             ResultsList.IsVisible = result.Matches.Count > 0;
             SearchStatusText.Foreground = result.Matches.Count > 0 ? InkSoftBrush : MutedBrush;
             SearchStatusText.Text = result.Matches.Count > 0
-                ? $"Найдено совпадений: {result.Matches.Count}{(result.Truncated ? " (достигнут лимит)" : "")}. Нажмите на результат, чтобы открыть файл на этой строке."
-                : "Ничего не найдено. Измените запрос или проверьте папку.";
+                ? $"Найдено совпадений: {result.Matches.Count}{(result.Truncated ? " (достигнут лимит)" : "")}. Проверено файлов: {result.FilesScanned} из {totalFiles}{(candidates.Count < totalFiles ? $" (последние {candidates.Count})" : "")}. Нажмите на результат, чтобы открыть файл на этой строке."
+                : $"Ничего не найдено. Проверено файлов: {result.FilesScanned} из {totalFiles}{(candidates.Count < totalFiles ? $" (последние {candidates.Count})" : "")}. Измените запрос, увеличьте число файлов или проверьте папку.";
             _main.SetStatus(result.Matches.Count > 0
                 ? $"Логи: поиск «{query}» — совпадений {result.Matches.Count}."
                 : $"Логи: поиск «{query}» — ничего не найдено.");

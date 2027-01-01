@@ -50,7 +50,7 @@
         <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
           <TextBlock Text="ПАПКА ЛОГОВ" Classes="eyebrow" VerticalAlignment="Center" />
           <TextBox x:Name="PathBox" Grid.Column="1" MinHeight="32" VerticalAlignment="Center" Padding="9,6"
-                   Watermark="\\pioms\Logs" KeyDown="PathBox_KeyDown"
+                   Watermark="\\pioms\Log" KeyDown="PathBox_KeyDown"
                    ToolTip.Tip="Папка с файлами журналов; можно изменить и нажать Enter или «Открыть»" />
           <Button Grid.Column="2" Classes="toolbar" Click="Browse_Click" Content="Обзор…" Padding="10,5" VerticalAlignment="Center"
                   ToolTip.Tip="Выбрать папку с логами" />
@@ -102,19 +102,25 @@
         <!-- Поиск по содержимому -->
         <Border Grid.Row="0" Classes="card" Padding="12,10">
           <Grid RowDefinitions="Auto,Auto" RowSpacing="6">
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
               <Grid>
                 <TextBox x:Name="SearchBox" MinHeight="34" Padding="31,6,8,6" FontSize="12.5"
                          Watermark="Поиск по всем файлам: UID операции, тег, текст… (Enter)" KeyDown="SearchBox_KeyDown"
-                         ToolTip.Tip="Ищет по всем файлам в папке. Несколько слов — все должны встретиться в одной строке. Регистр не важен." />
+                         ToolTip.Tip="Ищет в последних N файлах папки (число задаётся в поле «Файлов:»). Несколько слов — все должны встретиться в одной строке. Регистр не важен." />
                 <PathIcon Data="{StaticResource IconSearch}" Width="14" Height="14" Foreground="{StaticResource MutedBrush}"
                           HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,0,0" IsHitTestVisible="False" />
               </Grid>
-              <Button x:Name="SearchButton" Grid.Column="1" Classes="primary" Click="Search_Click" Content="Найти" Padding="14,6" VerticalAlignment="Center" />
-              <Button x:Name="ClearSearchButton" Grid.Column="2" Classes="toolbar" Click="ClearSearch_Click" Content="Очистить" Padding="10,6" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <TextBlock Text="Файлов:" Classes="caption" FontSize="11" VerticalAlignment="Center" />
+                <NumericUpDown x:Name="FileLimitBox" Width="104" MinHeight="34" Minimum="1" Maximum="100000" Increment="1" FormatString="0"
+                               ValueChanged="FileLimitBox_ValueChanged"
+                               ToolTip.Tip="Сколько самых свежих файлов (по времени изменения) просматривать при поиске. По умолчанию 1." />
+              </StackPanel>
+              <Button x:Name="SearchButton" Grid.Column="2" Classes="primary" Click="Search_Click" Content="Найти" Padding="14,6" VerticalAlignment="Center" />
+              <Button x:Name="ClearSearchButton" Grid.Column="3" Classes="toolbar" Click="ClearSearch_Click" Content="Очистить" Padding="10,6" VerticalAlignment="Center" />
             </Grid>
             <TextBlock x:Name="SearchStatusText" Grid.Row="1" Classes="caption" FontSize="10.5" TextWrapping="Wrap"
-                       Text="Введите запрос и нажмите «Найти» (или Enter). Поиск идёт по всем файлам в папке." />
+                       Text="Введите запрос и нажмите «Найти» (или Enter). Ищет по последним файлам: число — в поле «Файлов:», по умолчанию 1." />
           </Grid>
         </Border>
 

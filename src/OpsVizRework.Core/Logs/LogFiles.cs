@@ -21,14 +21,14 @@ public sealed record LogSearchResult(
 }
 
 /// <summary>
-/// Чтение и поиск по текстовым файлам журналов (например, <c>\\pioms\Logs</c>):
+/// Чтение и поиск по текстовым файлам журналов (например, <c>\\pioms\Log</c>):
 /// список файлов с ротацией <c>log</c>, <c>log.txt</c>, <c>log.txt.1</c>, …; просмотр содержимого
 /// и поиск по нескольким словам (все должны встретиться в одной строке, без учёта регистра).
 /// Кодировка определяется по BOM / строгому UTF-8, иначе Windows-1251.
 /// </summary>
 public static class LogFiles
 {
-    public const string DefaultDirectory = @"\\pioms\Logs";
+    public const string DefaultDirectory = @"\\pioms\Log";
     public const int DefaultMaxMatches = 2000;
     public const int MaxLineDisplayLength = 600;
 

@@ -106,6 +106,7 @@ public sealed partial class MainViewModel : ObservableObject
     public int HiddenCount => _hidden.Count;
     public string HiddenText => $"Показать скрытые ({_hidden.Count})";
     public string LogsDirectory => _settings.LogsDirectory;
+    public int LogsSearchFileLimit => _settings.LogsSearchFileLimit;
 
     public OperationRow? LastSelectedRow { get; private set; }
     /// <summary>Последний выбранный цвет отметки (для галочки в таблице: включить = этим цветом).</summary>
@@ -623,6 +624,16 @@ public sealed partial class MainViewModel : ObservableObject
         _settings.LogsDirectory = next;
         _settings.Save();
         OnPropertyChanged(nameof(LogsDirectory));
+    }
+
+    /// <summary>Сколько самых свежих файлов логов просматривать при поиске (1..100000).</summary>
+    public void SetLogsSearchFileLimit(int value)
+    {
+        value = Math.Clamp(value, 1, 100_000);
+        if (_settings.LogsSearchFileLimit == value) return;
+        _settings.LogsSearchFileLimit = value;
+        _settings.Save();
+        OnPropertyChanged(nameof(LogsSearchFileLimit));
     }
 
     private void ReportError(string title, Exception ex, bool logOnly = false)

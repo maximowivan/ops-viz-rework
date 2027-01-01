@@ -9,11 +9,16 @@ public sealed class AppSettings
 {
     public const double DefaultThresholdPct = 5.0;
     public const int DefaultStaleMinutes = 15;
-    /// <summary>Сетевой сервер pioms, шара Logs (как на рабочем ПК).</summary>
-    public const string DefaultLogsDirectory = @"\\pioms\Logs";
-    /// <summary>Ошибочный путь по умолчанию из первых сборок 3.6.x — заменяется на актуальный.</summary>
+    /// <summary>Сетевой сервер pioms, шара Log (как на рабочем ПК).</summary>
+    public const string DefaultLogsDirectory = @"\\pioms\Log";
+    /// <summary>Ошибочные пути по умолчанию из прошлых сборок — заменяются на актуальный.</summary>
     private const string LegacyLogsDirectory = @"C:\vpiems\Log";
-    private const string LegacyLogsDirectory2 = @"\\pioms\Log";
+    private const string LegacyLogsDirectory2 = @"\\pioms\Logs";
+    private const string LegacyLogsDirectory3 = @"C:\vpiems\Logs";
+
+    /// <summary>Сколько самых свежих файлов логов просматривать при поиске (по умолчанию 1).</summary>
+    public const int DefaultLogsSearchFileLimit = 1;
+    public int LogsSearchFileLimit { get; set; } = DefaultLogsSearchFileLimit;
 
     public double DivergenceThresholdPct { get; set; } = DefaultThresholdPct;
     public int StaleAfterMinutes { get; set; } = DefaultStaleMinutes;
@@ -75,9 +80,12 @@ public sealed class AppSettings
         PiServer = PiServer.Trim();
         if (string.IsNullOrWhiteSpace(LogsDirectory) ||
             string.Equals(LogsDirectory.Trim(), LegacyLogsDirectory, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(LogsDirectory.Trim(), LegacyLogsDirectory2, StringComparison.OrdinalIgnoreCase))
+            string.Equals(LogsDirectory.Trim(), LegacyLogsDirectory2, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(LogsDirectory.Trim(), LegacyLogsDirectory3, StringComparison.OrdinalIgnoreCase))
             LogsDirectory = DefaultLogsDirectory;
         LogsDirectory = LogsDirectory.Trim();
+        if (LogsSearchFileLimit < 1) LogsSearchFileLimit = DefaultLogsSearchFileLimit;
+        if (LogsSearchFileLimit > 100_000) LogsSearchFileLimit = 100_000;
         HiddenObjects ??= new List<string>();
         return this;
     }

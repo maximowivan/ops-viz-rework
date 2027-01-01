@@ -11,9 +11,9 @@
     <RootNamespace>OpsVizRework</RootNamespace>
     <AssemblyName>OperationOMSViewer</AssemblyName>
     <Product>OperationOMSViewer</Product>
-    <Version>3.7.0</Version>
-    <FileVersion>3.7.0.0</FileVersion>
-    <InformationalVersion>3.7.0</InformationalVersion>
+    <Version>3.8.0</Version>
+    <FileVersion>3.8.0.0</FileVersion>
+    <InformationalVersion>3.8.0</InformationalVersion>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <NoWarn>$(NoWarn);CA1416;AVLN3001</NoWarn>
   </PropertyGroup>
