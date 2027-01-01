@@ -29,6 +29,8 @@ public sealed partial class MainViewModel : ObservableObject
     private OperationRow? _selectedRow;
     private TrendRequest? _pendingTrend;
     private int _trendSerial;
+    private int _lastMarkColor;
+    private string? _pendingSchemaOperationKey;
 
     [ObservableProperty]
     private bool _isBusy;
@@ -53,6 +55,8 @@ public sealed partial class MainViewModel : ObservableObject
     public event Action? MarksChanged;
     public event Action? SettingsChanged;
     public event Action? TrendRequested;
+    /// <summary>Нужно открыть схему и показать операцию (двойной клик по строке таблицы).</summary>
+    public event Action? SchemaFocusRequested;
     public event Action<string, string>? ErrorOccurred;
 
     // ---------- общие свойства ----------
@@ -103,6 +107,9 @@ public sealed partial class MainViewModel : ObservableObject
     public string HiddenText => $"Показать скрытые ({_hidden.Count})";
 
     public OperationRow? LastSelectedRow { get; private set; }
+    /// <summary>Последний выбранный цвет отметки (для галочки в таблице: включить = этим цветом).</summary>
+    public int LastMarkColor => _lastMarkColor;
+    public string? PendingSchemaOperationKey => _pendingSchemaOperationKey;
 
     public TrendRequest? PendingTrend => _pendingTrend;
     public int TrendSerial => _trendSerial;
@@ -386,6 +393,32 @@ public sealed partial class MainViewModel : ObservableObject
         TrendRequested?.Invoke();
     }
 
+    /// <summary>
+    /// Перейти на вкладку «Схема» и показать там нужную операцию (двойной клик по строке таблицы).
+    /// </summary>
+    public void OpenSchemaForOperation(OperationRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        if (!Operations.Contains(row)) return;
+        SelectOperation(row);
+        _pendingSchemaOperationKey = row.Key;
+        if (_currentPage != AppPage.Schema)
+        {
+            _currentPage = AppPage.Schema;
+            OnPropertyChanged(nameof(CurrentPage));
+            OnPropertyChanged(nameof(IsInspectorVisible));
+            PageChanged?.Invoke();
+        }
+        SchemaFocusRequested?.Invoke();
+    }
+
+    public string? TakePendingSchemaOperationKey()
+    {
+        var key = _pendingSchemaOperationKey;
+        _pendingSchemaOperationKey = null;
+        return key;
+    }
+
     public TrendRequest CreateTrendForOperation(OperationRow row, bool includeRelated = false)
     {
         var op = row.Operation;
@@ -453,6 +486,11 @@ public sealed partial class MainViewModel : ObservableObject
         if (color < -1 || color >= Palette.MarkCount) color = -1;
         if (row.Mark == color) return;
         row.Mark = color;
+        if (color >= 0)
+        {
+            _lastMarkColor = color;
+            OnPropertyChanged(nameof(LastMarkColor));
+        }
         OnPropertyChanged(nameof(MarkedCount));
         MarksChanged?.Invoke();
     }

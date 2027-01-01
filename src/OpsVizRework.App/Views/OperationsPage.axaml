@@ -9,9 +9,6 @@
     <vm:DeltaSignedConverter x:Key="DeltaSigned" />
     <vm:FlagLabelConverter x:Key="FlagLabel" />
     <vm:ProductDotConverter x:Key="ProductDot" />
-    <vm:MarkFillConverter x:Key="MarkFill" />
-    <vm:MarkRingConverter x:Key="MarkRing" />
-    <conv:MarkForegroundConverter x:Key="MarkFg" />
     <conv:SeverityBrushConverter x:Key="SeverityBrush" />
   </UserControl.Resources>
 
@@ -58,15 +55,15 @@
       <Setter Property="Padding" Value="0" />
       <Setter Property="MinHeight" Value="0" />
       <Setter Property="MinWidth" Value="0" />
-      <Setter Property="Width" Value="24" />
-      <Setter Property="Height" Value="24" />
-      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Width" Value="28" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="CornerRadius" Value="4" />
       <Setter Property="Cursor" Value="Hand" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Template">
         <ControlTemplate>
-          <Border Background="{TemplateBinding Background}" CornerRadius="12">
+          <Border Background="{TemplateBinding Background}" CornerRadius="4">
             <ContentPresenter Content="{TemplateBinding Content}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
           </Border>
         </ControlTemplate>
@@ -215,13 +212,6 @@
                 <TextBlock Text="Тренд по отмеченным" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-            <Button x:Name="DataLinkButton" Classes="toolbar batch-btn" Margin="0,0,6,3" Click="DataLink_Click"
-                    ToolTip.Tip="Сохранить CSV для PI DataLink: теги и моменты времени отмеченных операций и связанных с ними тегов">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <PathIcon Data="{StaticResource IconDownload}" Width="13" Height="13" VerticalAlignment="Center" />
-                <TextBlock Text="DataLink CSV…" VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
             <Button x:Name="AuditButton" Classes="toolbar batch-btn" Margin="0,0,6,3" Click="AuditMarked_Click"
                     ToolTip.Tip="Открыть журнал аудита I-OMS (кто, когда и что менял) по отмеченным операциям">
               <StackPanel Orientation="Horizontal" Spacing="6">
@@ -275,18 +265,16 @@
               <SolidColorBrush x:Key="DataGridCurrencyVisualPrimaryBrush" Color="#00FFFFFF" />
             </DataGrid.Resources>
             <DataGrid.Columns>
-              <!-- Отметка (функциональная колонка, не из Excel) -->
-              <DataGridTemplateColumn Header="" Width="32" CanUserSort="False" CanUserResize="False">
+              <!-- Отметка (функциональная колонка, не из Excel): классическая галочка; цвет — фон строки -->
+              <DataGridTemplateColumn Header="" Width="38" CanUserSort="False" CanUserResize="False">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
-                    <Grid ColumnDefinitions="Auto" Margin="4,0,0,0" VerticalAlignment="Center">
+                    <Grid ColumnDefinitions="Auto" Margin="6,0,0,0" VerticalAlignment="Center">
                       <Button Grid.Column="0" Classes="mark-btn" Click="MarkButton_Click"
-                              ToolTip.Tip="Отметка: клик — сменить цвет, правый клик — выбрать цвет или снять">
-                        <Border Width="20" Height="20" CornerRadius="10"
-                                Background="{Binding Mark, Converter={StaticResource MarkFill}}"
-                                BorderBrush="{Binding Mark, Converter={StaticResource MarkRing}}" BorderThickness="1.5">
-                          <Ellipse Width="7" Height="7" Fill="{Binding Mark, Converter={StaticResource MarkFg}}" IsVisible="{Binding IsMarked}"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                              ToolTip.Tip="Галочка — отметить/снять. Цвет отметки — правый клик по строке → «Отметить цветом»">
+                        <Border Width="18" Height="18" CornerRadius="3" Background="#FFFFFF" BorderBrush="#8FA0B0" BorderThickness="1.5">
+                          <PathIcon Data="{StaticResource IconCheck}" Width="12" Height="12" Foreground="#1F2933" IsVisible="{Binding IsMarked}"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                       </Button>
                     </Grid>
@@ -349,7 +337,7 @@
         <Border x:Name="TableFooter" Grid.Row="2" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="0,1,0,0" Padding="12,7,12,7">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
             <TextBlock x:Name="PageStatusText" FontSize="11.5" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                       Text="Ctrl+C — копировать выделенные строки в Excel (TSV) · правый клик по строке — меню" />
+                       Text="Ctrl+C — копировать строки (TSV) · двойной клик — операция на схеме · правый клик — меню" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <Button x:Name="CopyButton" Classes="toolbar" Click="CopySelected_Click"
                       ToolTip.Tip="Скопировать выделенные строки (Ctrl+C) в буфер как TSV с заголовками — вставляется в Excel">

@@ -65,6 +65,8 @@ public partial class SchemaPage : UserControl
     private bool _suppressOverlayAfterFocus;
     private int _searchCount;
     private readonly Dictionary<string, OperationRow> _rowsByKey = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _selectedOpKeys = new(StringComparer.Ordinal);
+    private bool _ctrlOnLastOpRowPress;
 
     public SchemaPage(MainViewModel vm)
     {
@@ -89,6 +91,7 @@ public partial class SchemaPage : UserControl
         _vm.MarksChanged += OnVmMarksChanged;
         _vm.SelectionChanged += OnVmSelectionChanged;
         _vm.PageChanged += OnVmPageChanged;
+        _vm.SchemaFocusRequested += OnSchemaFocusRequested;
     }
 
     // ================= привязка к дереву и события VM =================
@@ -101,6 +104,8 @@ public partial class SchemaPage : UserControl
         try
         {
             ApplyVmState(newData: !ReferenceEquals(_builtSnapshot, _vm.Snapshot));
+            if (_vm.PendingSchemaOperationKey is not null)
+                Dispatcher.UIThread.Post(FocusPendingOperation, DispatcherPriority.Background);
         }
         catch (Exception ex)
         {
@@ -157,7 +162,12 @@ public partial class SchemaPage : UserControl
     {
         try
         {
-            CanvasView.SetActiveOperation(_vm.SelectedRow?.Operation);
+            // Глобальный выбор операции изменился вне карточки схемы (например, в таблице
+            // «Операций») — старый мультивыбор операций на схеме больше не актуален.
+            if (_selectedOpKeys.Count > 0 &&
+                (_vm.SelectedRow is null || !_selectedOpKeys.Contains(_vm.SelectedRow.Key)))
+                _selectedOpKeys.Clear();
+            UpdateActiveOperations();
             if (OverlayPanel.IsVisible) RefreshOverlay();
         }
         catch (Exception ex)
@@ -172,6 +182,8 @@ public partial class SchemaPage : UserControl
         try
         {
             ApplyVmState(newData: !ReferenceEquals(_builtSnapshot, _vm.Snapshot));
+            if (_vm.PendingSchemaOperationKey is not null)
+                Dispatcher.UIThread.Post(FocusPendingOperation, DispatcherPriority.Background);
         }
         catch (Exception ex)
         {
@@ -197,6 +209,7 @@ public partial class SchemaPage : UserControl
         _selectedEdgeDst = null;
         _searchText = "";
         _searchCount = 0;
+        _selectedOpKeys.Clear();
         _syncing = true;
         try
         {
@@ -297,7 +310,7 @@ public partial class SchemaPage : UserControl
         CanvasView.SetMarks(BuildMarks());
         _searchCount = CanvasView.HighlightSearch(_searchText);
         UpdateSearchInfo(_searchCount, CanvasView.CurrentMatchIndex);
-        CanvasView.SetActiveOperation(_vm.SelectedRow?.Operation);
+        UpdateActiveOperations();
 
         RestoreSelection();
         UpdateToggles();
@@ -340,6 +353,7 @@ public partial class SchemaPage : UserControl
             _selectedNodeName = null;
             _selectedEdgeSrc = null;
             _selectedEdgeDst = null;
+            _selectedOpKeys.Clear();
             OverlayPanel.IsVisible = false;
         }
     }
@@ -385,6 +399,8 @@ public partial class SchemaPage : UserControl
         _selectedNodeName = node.Name;
         _selectedEdgeSrc = null;
         _selectedEdgeDst = null;
+        _selectedOpKeys.Clear();
+        UpdateActiveOperations();
         try
         {
             ShowNodeOverlay(node);
@@ -400,6 +416,8 @@ public partial class SchemaPage : UserControl
         _selectedNodeName = null;
         _selectedEdgeSrc = edge.Src.Name;
         _selectedEdgeDst = edge.Dst.Name;
+        _selectedOpKeys.Clear();
+        UpdateActiveOperations();
         try
         {
             ShowEdgeOverlay(edge);
@@ -415,10 +433,76 @@ public partial class SchemaPage : UserControl
         _selectedNodeName = null;
         _selectedEdgeSrc = null;
         _selectedEdgeDst = null;
+        _selectedOpKeys.Clear();
+        UpdateActiveOperations();
         OverlayPanel.IsVisible = false;
     }
 
     private void OnOperationActivated(FlowEdge edge, Operation operation) => SelectOperation(operation);
+
+    /// <summary>
+    /// Подсветить на схеме выбранные операции: при мультивыборе (Ctrl) — все выбранные,
+    /// иначе — операцию, выбранную в общем состоянии (как раньше).
+    /// </summary>
+    private void UpdateActiveOperations()
+    {
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        if (_selectedOpKeys.Count > 0) keys.UnionWith(_selectedOpKeys);
+        else if (_vm.SelectedRow is { } row) keys.Add(row.Key);
+        try { CanvasView.SetActiveOperations(keys); }
+        catch (Exception ex) { Report("Не удалось подсветить операции на схеме", ex); }
+    }
+
+    private bool IsOperationRowSelected(OperationRow row) =>
+        _selectedOpKeys.Count > 0
+            ? _selectedOpKeys.Contains(row.Key)
+            : ReferenceEquals(_vm.SelectedRow, row);
+
+    /// <summary>Клик по операции в карточке: обычный — открыть разбор, Ctrl — добавить/убрать из выбора.</summary>
+    private void SelectOperationRow(OperationRow row, bool ctrl)
+    {
+        try
+        {
+            if (!ctrl)
+            {
+                _selectedOpKeys.Clear();
+                _selectedOpKeys.Add(row.Key);
+                UpdateActiveOperations();
+                _vm.SelectOperation(row);
+                RefreshOverlay();
+                return;
+            }
+
+            if (_selectedOpKeys.Contains(row.Key))
+            {
+                _selectedOpKeys.Remove(row.Key);
+                if (_selectedOpKeys.Count == 0)
+                {
+                    _vm.SelectOperation(null);
+                }
+                else if (_vm.SelectedRow is null || !_selectedOpKeys.Contains(_vm.SelectedRow.Key))
+                {
+                    var replacement = _vm.Operations.FirstOrDefault(r => _selectedOpKeys.Contains(r.Key));
+                    _vm.SelectOperation(replacement);
+                }
+            }
+            else
+            {
+                _selectedOpKeys.Add(row.Key);
+                _vm.SelectOperation(row);
+            }
+            UpdateActiveOperations();
+            RefreshOverlay();
+            var count = _selectedOpKeys.Count;
+            _vm.SetStatus(count > 0
+                ? $"На схеме выбрано операций: {count}. Ctrl+клик — добавить/убрать, обычный клик — открыть разбор."
+                : "Выбор операций на схеме снят.");
+        }
+        catch (Exception ex)
+        {
+            Report("Не удалось выбрать операцию на схеме", ex);
+        }
+    }
 
     private void SelectOperation(Operation operation)
     {
@@ -426,18 +510,81 @@ public partial class SchemaPage : UserControl
         {
             if (_rowsByKey.TryGetValue(operation.Key, out var row))
             {
+                _selectedOpKeys.Clear();
+                _selectedOpKeys.Add(row.Key);
                 _vm.SelectOperation(row);
+                UpdateActiveOperations();
+                RefreshOverlay();
                 return;
             }
             var fallback = _vm.Operations.FirstOrDefault(r => string.Equals(r.Key, operation.Key, StringComparison.Ordinal));
-            if (fallback is not null) _vm.SelectOperation(fallback);
-            else _vm.SetStatus("Операция не найдена в текущей выборке периода.");
+            if (fallback is not null)
+            {
+                _selectedOpKeys.Clear();
+                _selectedOpKeys.Add(fallback.Key);
+                _vm.SelectOperation(fallback);
+                UpdateActiveOperations();
+                RefreshOverlay();
+            }
+            else
+            {
+                _vm.SetStatus("Операция не найдена в текущей выборке периода.");
+            }
         }
         catch (Exception ex)
         {
             Report("Не удалось открыть разбор операции", ex);
         }
     }
+
+    private void OnSchemaFocusRequested()
+    {
+        if (_vm.CurrentPage != AppPage.Schema) return;
+        Dispatcher.UIThread.Post(FocusPendingOperation, DispatcherPriority.Background);
+    }
+
+    /// <summary>Переход из таблицы «Операций» по двойному клику: показать операцию на схеме.</summary>
+    private void FocusPendingOperation()
+    {
+        if (_vm.CurrentPage != AppPage.Schema) return;
+        var key = _vm.TakePendingSchemaOperationKey();
+        if (string.IsNullOrEmpty(key)) return;
+        try
+        {
+            var edge = FindEdgeForOperation(key!);
+            if (edge is null && (_productFilter is not null || _vm.HiddenObjects.Count > 0))
+            {
+                // Операция могла быть скрыта фильтром продукта или скрытыми объектами —
+                // показываем её: сбрасываем только эти ограничения схемы.
+                _productFilter = null;
+                _vm.ClearHiddenObjects();
+                ApplyVmState(newData: false);
+                edge = FindEdgeForOperation(key!);
+            }
+            if (edge is null)
+            {
+                _vm.SetStatus("Операция не найдена на схеме — возможно, она не попала в текущую группировку.");
+                return;
+            }
+
+            CanvasView.SelectEdge(edge, center: true);
+            _selectedOpKeys.Clear();
+            _selectedOpKeys.Add(key!);
+            UpdateActiveOperations();
+            RefreshOverlay();
+            var row = _rowsByKey.TryGetValue(key!, out var found) ? found : null;
+            _vm.SetStatus(row is null
+                ? $"Схема: показана связь {edge.Src.Name} → {edge.Dst.Name}."
+                : $"Схема: операция {row.RouteText} · связь {edge.Src.Name} → {edge.Dst.Name} выделена.");
+        }
+        catch (Exception ex)
+        {
+            Report("Не удалось показать операцию на схеме", ex);
+        }
+    }
+
+    private FlowEdge? FindEdgeForOperation(string key) =>
+        _graph?.Edges.FirstOrDefault(e => e.Ops.Any(op => string.Equals(op.Key, key, StringComparison.Ordinal)));
 
     // ================= контекстные действия =================
 
@@ -618,9 +765,30 @@ public partial class SchemaPage : UserControl
     private void ZoomOut_Click(object? sender, RoutedEventArgs e) => CanvasView.ZoomBy(1 / 1.22);
     private void ShowHidden_Click(object? sender, RoutedEventArgs e) => ShowAllHidden();
 
-    private void Reset_Click(object? sender, RoutedEventArgs e) => ResetView();
+    private void Reset_Click(object? sender, RoutedEventArgs e) => ResetLayout();
 
-    private void ResetView()
+    /// <summary>
+    /// Кнопка «Сбросить» на схеме: вернуть перетащенные элементы на исходные места
+    /// и вписать схему в окно. Выделение, поиск и фильтры не трогаются (снять выбор
+    /// можно кликом по фону или Esc).
+    /// </summary>
+    private void ResetLayout()
+    {
+        try
+        {
+            var moved = CanvasView.ResetNodePositions();
+            _vm.SetStatus(moved
+                ? "Положение элементов схемы сброшено, схема вписана в окно."
+                : "Элементы схемы уже на исходных местах; схема вписана в окно.");
+        }
+        catch (Exception ex)
+        {
+            Report("Не удалось сбросить положение элементов схемы", ex);
+        }
+    }
+
+    /// <summary>Полный сброс фильтров, поиска и режимов схемы (кнопка в пустом состоянии).</summary>
+    private void ResetFiltersAndModes()
     {
         try
         {
@@ -630,6 +798,7 @@ public partial class SchemaPage : UserControl
             _selectedNodeName = null;
             _selectedEdgeSrc = null;
             _selectedEdgeDst = null;
+            _selectedOpKeys.Clear();
             _syncing = true;
             try
             {
@@ -643,6 +812,7 @@ public partial class SchemaPage : UserControl
             OverlayPanel.IsVisible = false;
             CanvasView.ClearSelection();
             CanvasView.HighlightSearch("");
+            UpdateActiveOperations();
 
             var next = _vm.CloneSettings();
             if (next.GroupParallel) next.GroupParallel = false;
@@ -814,6 +984,20 @@ public partial class SchemaPage : UserControl
                 e.Handled = true;
                 SelectNextSearchMatch();
             }
+        }
+        else if (e.Key is Key.W or Key.A or Key.S or Key.D)
+        {
+            // WASD — сдвиг схемы без мыши, чтобы не задеть узлы/связи и ничего не выделить случайно.
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Alt) ||
+                e.KeyModifiers.HasFlag(KeyModifiers.Meta))
+                return;
+            var focused = _topLevel?.FocusManager?.GetFocusedElement();
+            if (focused is TextBox or ComboBox) return;
+            const double step = 70;
+            var dx = e.Key == Key.A ? step : e.Key == Key.D ? -step : 0;
+            var dy = e.Key == Key.W ? step : e.Key == Key.S ? -step : 0;
+            CanvasView.PanBy(dx, dy);
+            e.Handled = true;
         }
         else if (e.Key == Key.Escape)
         {
@@ -1136,7 +1320,7 @@ public partial class SchemaPage : UserControl
         }
     }
 
-    private void EmptyReset_Click(object? sender, RoutedEventArgs e) => ResetView();
+    private void EmptyReset_Click(object? sender, RoutedEventArgs e) => ResetFiltersAndModes();
 
     // ================= overlay выбранного объекта/связи =================
 
@@ -1147,8 +1331,10 @@ public partial class SchemaPage : UserControl
         _selectedNodeName = null;
         _selectedEdgeSrc = null;
         _selectedEdgeDst = null;
+        _selectedOpKeys.Clear();
         OverlayPanel.IsVisible = false;
         CanvasView.ClearSelection();
+        UpdateActiveOperations();
     }
 
     private void ShowNodeOverlay(FlowNode node)
@@ -1179,7 +1365,7 @@ public partial class SchemaPage : UserControl
         OverlayChips.IsVisible = false;
 
         OverlayOpsHeader.Text = "ОПЕРАЦИИ ОБЪЕКТА" + (node.Operations.Count > 0 ? " · " + node.Operations.Count : "");
-        OverlayOpsHint.Text = "клик — открыть разбор справа";
+        OverlayOpsHint.Text = "клик — разбор · Ctrl+клик — несколько";
         BuildOperationsPanel(node.Operations);
     }
 
@@ -1206,7 +1392,7 @@ public partial class SchemaPage : UserControl
         OverlayChips.IsVisible = OverlayChips.Children.Count > 0;
 
         OverlayOpsHeader.Text = "ОПЕРАЦИИ СВЯЗИ" + (edge.Ops.Count > 0 ? " · " + edge.Ops.Count : "");
-        OverlayOpsHint.Text = "клик — открыть разбор справа";
+        OverlayOpsHint.Text = "клик — разбор · Ctrl+клик — несколько";
         BuildOperationsPanel(edge.Ops);
     }
 
@@ -1357,10 +1543,21 @@ public partial class SchemaPage : UserControl
     private Button BuildOperationRow(OperationRow row)
     {
         var btn = new Button { Classes = { "op-row" } };
-        if (ReferenceEquals(_vm.SelectedRow, row)) btn.Classes.Add("selected");
+        if (IsOperationRowSelected(row)) btn.Classes.Add("selected");
+        // Модификатор Ctrl нужен в момент нажатия: в Click он уже не приходит.
+        btn.PointerPressed += (_, e) =>
+        {
+            _ctrlOnLastOpRowPress = e.GetCurrentPoint(btn).Properties.IsLeftButtonPressed &&
+                                    e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        };
         // Выбор откладываем до завершения клика: обработчик перестраивает список overlay
         // и открывает инспектор, нельзя менять визуальное дерево внутри события кнопки.
-        btn.Click += (_, _) => Dispatcher.UIThread.Post(() => SelectOperation(row.Operation));
+        btn.Click += (_, _) =>
+        {
+            var ctrl = _ctrlOnLastOpRowPress;
+            _ctrlOnLastOpRowPress = false;
+            Dispatcher.UIThread.Post(() => SelectOperationRow(row, ctrl));
+        };
 
         var markName = row.IsMarked ? Palette.Marks[Math.Clamp(row.Mark, 0, Palette.MarkCount - 1)].Name : "";
         ToolTip.SetTip(btn,

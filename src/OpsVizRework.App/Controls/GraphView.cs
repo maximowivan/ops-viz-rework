@@ -222,8 +222,9 @@ public sealed class GraphView : Control
     private FlowNode? _hoverNode;
     private FlowEdge? _hoverEdge;
     private FlowNode? _dragNode;
-    private Operation? _activeOperation;
+    private readonly HashSet<string> _activeOperationKeys = new(StringComparer.Ordinal);
     private readonly HashSet<FlowEdge> _activeEdges = new();
+    private readonly Dictionary<FlowNode, (double X, double Y)> _defaultPositions = new();
 
     private double _scale = 1;
     private double _offsetX;
@@ -306,6 +307,9 @@ public sealed class GraphView : Control
     public void SetGraph(FlowGraph? graph)
     {
         _graph = graph;
+        _defaultPositions.Clear();
+        if (graph is not null)
+            foreach (var node in graph.Nodes) _defaultPositions[node] = (node.X, node.Y);
         _selectedNode = null;
         _selectedEdge = null;
         _hoverNode = null;
@@ -354,13 +358,50 @@ public sealed class GraphView : Control
     }
 
     /// <summary>Выбрать связь программно (как кликом) и показать карточку через событие.</summary>
-    public void SelectEdge(FlowEdge edge)
+    public void SelectEdge(FlowEdge edge, bool center = false)
     {
         if (_graph is null || !_graph.Edges.Contains(edge)) return;
         _selectedNode = null;
         _selectedEdge = edge;
+        if (center) CenterOnEdgeInternal(edge);
         InvalidateVisual();
         EdgeSelected?.Invoke(edge);
+    }
+
+    /// <summary>Сдвинуть видимую область схемы (WASD/программно), не меняя выделение.</summary>
+    public void PanBy(double dx, double dy)
+    {
+        if (_graph is null || _graph.Nodes.Count == 0) return;
+        if (Math.Abs(dx) < 1e-9 && Math.Abs(dy) < 1e-9) return;
+        _offsetX += dx;
+        _offsetY += dy;
+        _autoFit = false;
+        _needsFit = false;
+        InvalidateVisual();
+        ViewChanged?.Invoke();
+    }
+
+    /// <summary>Вернуть перетащенные узлы на исходные места раскладки и вписать схему в окно.</summary>
+    public bool ResetNodePositions()
+    {
+        if (_graph is null || _graph.Nodes.Count == 0)
+        {
+            Fit();
+            return false;
+        }
+        var changed = false;
+        foreach (var node in _graph.Nodes)
+        {
+            if (!_defaultPositions.TryGetValue(node, out var pos)) continue;
+            if (Math.Abs(node.X - pos.X) < 1e-6 && Math.Abs(node.Y - pos.Y) < 1e-6) continue;
+            node.X = pos.X;
+            node.Y = pos.Y;
+            changed = true;
+        }
+        _graph.Reroute();
+        InvalidateAfterReroute();
+        Fit();
+        return changed;
     }
 
     /// <summary>Снять выделение без события SelectionCleared (например, при закрытии карточки).</summary>
@@ -383,8 +424,19 @@ public sealed class GraphView : Control
     /// <summary>Операция, выбранная в VM (подсвечивает своё ребро, если на схеме есть выделение).</summary>
     public void SetActiveOperation(Operation? operation)
     {
-        if (ReferenceEquals(_activeOperation, operation)) return;
-        _activeOperation = operation;
+        SetActiveOperations(operation is null ? Array.Empty<string>() : new[] { operation.Key });
+    }
+
+    /// <summary>Несколько выбранных операций (Ctrl-выбор в карточке) — подсвечиваются все их рёбра.</summary>
+    public void SetActiveOperations(IEnumerable<string>? keys)
+    {
+        var next = new HashSet<string>(StringComparer.Ordinal);
+        if (keys is not null)
+            foreach (var key in keys)
+                if (!string.IsNullOrEmpty(key)) next.Add(key);
+        if (next.SetEquals(_activeOperationKeys)) return;
+        _activeOperationKeys.Clear();
+        foreach (var key in next) _activeOperationKeys.Add(key);
         RebuildActiveEdges();
         InvalidateVisual();
     }
@@ -666,6 +718,39 @@ public sealed class GraphView : Control
         ViewChanged?.Invoke();
     }
 
+    /// <summary>Показать связь (операцию) в центре видимой области с читаемым масштабом.</summary>
+    private void CenterOnEdgeInternal(FlowEdge edge)
+    {
+        if (Bounds.Width < 20 || Bounds.Height < 20) return;
+        var samples = edge.Samples;
+        double minX, minY, maxX, maxY;
+        if (samples.Length > 0)
+        {
+            minX = samples.Min(p => p.X);
+            maxX = samples.Max(p => p.X);
+            minY = samples.Min(p => p.Y);
+            maxY = samples.Max(p => p.Y);
+        }
+        else
+        {
+            minX = Math.Min(edge.Src.X, edge.Dst.X);
+            maxX = Math.Max(edge.Src.X + edge.Src.W, edge.Dst.X + edge.Dst.W);
+            minY = Math.Min(edge.Src.Y, edge.Dst.Y);
+            maxY = Math.Max(edge.Src.Y + edge.Src.H, edge.Dst.Y + edge.Dst.H);
+        }
+        var w = Math.Max(1, maxX - minX);
+        var h = Math.Max(1, maxY - minY);
+        if (_scale < 0.72) _scale = 1.0;
+        var fit = Math.Min((Bounds.Width - 140) / w, (Bounds.Height - 120) / h);
+        if (fit < _scale) _scale = Math.Clamp(fit, MinScale, MaxScale);
+        _offsetX = Bounds.Width / 2 - (minX + maxX) / 2 * _scale;
+        _offsetY = Bounds.Height / 2 - (minY + maxY) / 2 * _scale;
+        _autoFit = false;
+        _needsFit = false;
+        InvalidateVisual();
+        ViewChanged?.Invoke();
+    }
+
     private Point ToContent(Point screen) => new((screen.X - _offsetX) / _scale, (screen.Y - _offsetY) / _scale);
 
     private FlowNode? HitNode(Point content)
@@ -808,13 +893,12 @@ public sealed class GraphView : Control
     private void RebuildActiveEdges()
     {
         _activeEdges.Clear();
-        if (_activeOperation is null || _graph is null) return;
-        var key = _activeOperation.Key;
+        if (_activeOperationKeys.Count == 0 || _graph is null) return;
         foreach (var edge in _graph.Edges)
         {
             foreach (var op in edge.Ops)
             {
-                if (ReferenceEquals(op, _activeOperation) || string.Equals(op.Key, key, StringComparison.Ordinal))
+                if (_activeOperationKeys.Contains(op.Key))
                 {
                     _activeEdges.Add(edge);
                     break;

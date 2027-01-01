@@ -90,9 +90,15 @@
             </Grid>
             <TextBlock x:Name="SearchInfo" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,8,4" IsVisible="False"
                        TextTrimming="CharacterEllipsis" MaxWidth="160" />
-            <ComboBox x:Name="ProductCombo" Width="170" MinHeight="32" Margin="0,0,8,4" VerticalAlignment="Center"
+            <ComboBox x:Name="ProductCombo" Width="230" MinWidth="230" MaxWidth="230" MinHeight="32" Margin="0,0,8,4" VerticalAlignment="Center"
                       SelectionChanged="ProductCombo_SelectionChanged"
-                      ToolTip.Tip="Показать на схеме только потоки выбранного продукта" />
+                      ToolTip.Tip="Показать на схеме только потоки выбранного продукта">
+              <ComboBox.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding}" Width="196" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
             <Border Width="1" Height="20" Background="{StaticResource BorderBrush2}" Margin="2,0,10,4" VerticalAlignment="Center" />
             <Button x:Name="GroupButton" Classes="chip" Click="GroupButton_Click" Margin="0,0,6,4" VerticalAlignment="Center"
                     ToolTip.Tip="Объединять параллельные операции между одной парой объектов в одну связь (×N)">
@@ -122,7 +128,7 @@
               </StackPanel>
             </Button>
             <Button x:Name="ResetButton" Classes="ghost" Click="Reset_Click" Margin="0,0,0,4" VerticalAlignment="Center"
-                    ToolTip.Tip="Сбросить фильтр продукта, поиск и режимы отображения; скрытые объекты не трогаются">
+                    ToolTip.Tip="Вернуть перетащенные элементы схемы на исходные места и вписать схему в окно; выделение не сбрасывается">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource IconRefresh}" Width="14" Height="14" />
                 <TextBlock Text="Сбросить" VerticalAlignment="Center" />
@@ -205,7 +211,7 @@
               <WrapPanel x:Name="OverlayChips" Orientation="Horizontal" Margin="12,8,8,0" />
               <Grid ColumnDefinitions="*,Auto" Margin="12,9,12,2">
                 <TextBlock x:Name="OverlayOpsHeader" Classes="eyebrow" Text="ОПЕРАЦИИ" />
-                <TextBlock x:Name="OverlayOpsHint" Grid.Column="1" Classes="caption" Text="клик — открыть разбор справа" VerticalAlignment="Center" />
+                <TextBlock x:Name="OverlayOpsHint" Grid.Column="1" Classes="caption" Text="клик — разбор · Ctrl+клик — несколько" VerticalAlignment="Center" />
               </Grid>
               <ScrollViewer MaxHeight="184" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel x:Name="OverlayOpsPanel" Margin="4,0,4,4" />
@@ -239,7 +245,7 @@
             </Border>
             <Border Background="#E6FFFFFF" CornerRadius="6" Padding="7,3" HorizontalAlignment="Right">
               <TextBlock FontSize="10.5" Foreground="{StaticResource MutedBrush}"
-                         Text="клик — карточка объекта · двойной клик — идти по цепочке · колесо — масштаб · фон — сдвиг · ПКМ — действия" />
+                         Text="клик — карточка · двойной клик — по цепочке · WASD — сдвиг схемы · колесо — масштаб · фон — сдвиг · ПКМ — меню" />
             </Border>
           </StackPanel>
         </Grid>

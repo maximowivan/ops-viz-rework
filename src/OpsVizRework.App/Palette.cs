@@ -79,6 +79,22 @@ public static class Palette
     public static Color MarkColor(int index) => index >= 0 && index < Marks.Length ? Marks[index].Background : Color.Parse("#E9EEF3");
     public static Color MarkForeground(int index) => index >= 0 && index < Marks.Length ? Marks[index].Foreground : Muted;
 
+    /// <summary>
+    /// Фон строки с отметкой: пастельный цвет отметки. У выбранной строки — чуть насыщеннее
+    /// (смесь с тёмным оттенком отметки), чтобы выделение читалось и тёмный текст оставался контрастным.
+    /// </summary>
+    public static Color MarkRowColor(int index, bool selected)
+    {
+        var bg = MarkColor(index);
+        if (!selected || index < 0 || index >= Marks.Length) return bg;
+        var fg = Marks[index].Foreground;
+        const double mix = 0.16;
+        return Color.FromRgb(
+            (byte)Math.Round(bg.R * (1 - mix) + fg.R * mix),
+            (byte)Math.Round(bg.G * (1 - mix) + fg.G * mix),
+            (byte)Math.Round(bg.B * (1 - mix) + fg.B * mix));
+    }
+
     public static Color SeverityColor(FindingSeverity severity) => severity switch
     {
         FindingSeverity.Critical => Danger,

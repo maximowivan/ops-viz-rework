@@ -17,13 +17,14 @@ namespace OpsVizRework.Views;
 /// <summary>
 /// «Операции смены»: полная таблица операций периода с поиском, фильтрами по статусу
 /// и продукту, сортировкой, цветными отметками, копированием (TSV/ячейка/строка),
-/// экспортом CSV и батч-действиями по отмеченным (тренд, DataLink CSV, аудит).
+/// экспортом CSV и батч-действиями по отмеченным (тренд, аудит). Двойной клик по строке
+/// открывает операцию на схеме потоков.
 /// </summary>
 public partial class OperationsPage : UserControl
 {
     private enum StatusKind { Info, Success, Warning, Error }
 
-    private const string HintText = "Ctrl+C — копировать выделенные строки в Excel (TSV) · правый клик по строке — меню";
+    private const string HintText = "Ctrl+C — копировать строки (TSV) · двойной клик — операция на схеме · правый клик — меню";
 
     private readonly MainViewModel _vm;
     private readonly OperationsViewModel _ovm;
@@ -194,7 +195,6 @@ public partial class OperationsPage : UserControl
         TableSummaryText.Text = $"{shown} из {total} · отмечено {_ovm.MarkedCount}";
         var hasMarked = _ovm.MarkedCount > 0;
         SetEnabled(TrendMarkedButton, hasMarked);
-        SetEnabled(DataLinkButton, hasMarked);
         SetEnabled(AuditButton, hasMarked);
         SetEnabled(ClearMarksButton, _ovm.AnyMarks);
         SetEnabled(CopyButton, shown > 0);
@@ -298,7 +298,7 @@ public partial class OperationsPage : UserControl
         if (_ovm.Status == OperationsStatusFilter.Marked)
         {
             SetEmpty(false, "IconEye", "Отмеченных операций нет",
-                "Отметьте операции цветом в первом столбце таблицы — они появятся здесь и попадут в тренд, DataLink и аудит по отмеченным.");
+                "Отметьте операции галочкой в первом столбце таблицы — они появятся здесь и попадут в тренд и аудит по отмеченным.");
             EmptyResetButton.IsVisible = true;
             EmptyActions.IsVisible = true;
             return;
@@ -413,8 +413,13 @@ public partial class OperationsPage : UserControl
             row.ClearValue(DataGridRow.BackgroundProperty);
             return;
         }
-        // Простая таблица: без цветных подложек по важности — только выделенная строка.
-        IBrush? brush = OpsGrid.SelectedItems.Contains(item) ? SelectedRowBrush : null;
+        // Цвет отметки — фон всей строки (светлые пастельные тона, тёмный текст читается);
+        // выбранная строка без отметки — как раньше, мягким акцентом. У отмеченной выбранной
+        // строки фон чуть насыщеннее, чтобы выделение было видно.
+        var selected = OpsGrid.SelectedItems.Contains(item);
+        IBrush? brush = item.IsMarked
+            ? new SolidColorBrush(Palette.MarkRowColor(item.Mark, selected))
+            : selected ? SelectedRowBrush : null;
         if (brush is null) row.ClearValue(DataGridRow.BackgroundProperty);
         else row.Background = brush;
     }
@@ -525,11 +530,18 @@ public partial class OperationsPage : UserControl
     {
         e.Handled = true;
         if (sender is not Button { DataContext: OperationRow row }) return;
-        _vm.CycleMark(row);
-        if (row.IsMarked && row.Mark >= 0 && row.Mark < Palette.MarkCount)
-            SetPageStatus($"Отметка «{Palette.Marks[row.Mark].Name}»: {row.RouteText}", StatusKind.Info);
-        else
+        if (row.IsMarked)
+        {
+            _vm.SetMark(row, -1);
             SetPageStatus($"Отметка снята: {row.RouteText}", StatusKind.Info);
+        }
+        else
+        {
+            var color = Math.Clamp(_vm.LastMarkColor, 0, Palette.MarkCount - 1);
+            _vm.SetMark(row, color);
+            SetPageStatus($"Отметка «{Palette.Marks[color].Name}»: {row.RouteText}. Цвет меняется через правый клик по строке.", StatusKind.Info);
+        }
+        UpdateRealizedRowVisuals();
     }
 
     private void ClearMarks_Click(object? sender, RoutedEventArgs e)
@@ -597,8 +609,25 @@ public partial class OperationsPage : UserControl
         {
             // Синхронизируем инспектор сразу; DataGrid сам обновит выделение (в т.ч. Ctrl/Shift).
             SetVmSelectionFromGrid(leftRow);
+            if (e.ClickCount >= 2 && !IsInsideButton(e.Source as Visual))
+            {
+                // Двойной клик по строке — перейти на «Схему» к этой операции.
+                e.Handled = true;
+                try
+                {
+                    _vm.OpenSchemaForOperation(leftRow);
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Error("Open schema for operation failed", ex);
+                    SetPageStatus("Не удалось открыть операцию на схеме: " + ex.GetBaseException().Message, StatusKind.Error);
+                }
+            }
         }
     }
+
+    private static bool IsInsideButton(Visual? source) =>
+        source is not null && source.GetSelfAndVisualAncestors().OfType<Button>().Any();
 
     private static DataGridRow? RowUnderPointer(PointerPressedEventArgs e) =>
         (e.Source as Visual)?.GetSelfAndVisualAncestors().OfType<DataGridRow>().FirstOrDefault();
@@ -649,6 +678,11 @@ public partial class OperationsPage : UserControl
         {
             if (_contextRow is { } r) SetVmSelectionFromGrid(r);
         };
+        var showOnSchema = new MenuItem { Header = "Показать на схеме" };
+        showOnSchema.Click += (_, _) =>
+        {
+            if (_contextRow is { } r) _vm.OpenSchemaForOperation(r);
+        };
 
         _contextCopyCellItem = new MenuItem { Header = "Копировать ячейку" };
         _contextCopyCellItem.Click += async (_, _) => await CopyContextCellAsync();
@@ -664,6 +698,7 @@ public partial class OperationsPage : UserControl
         _contextUnmarkItem.Click += (_, _) => ApplyContextMark(-1);
 
         menu.Items.Add(open);
+        menu.Items.Add(showOnSchema);
         menu.Items.Add(new Separator());
         menu.Items.Add(_contextCopyCellItem);
         menu.Items.Add(copyRow);
@@ -909,41 +944,6 @@ public partial class OperationsPage : UserControl
         {
             AppLog.Error("Export operations CSV failed", ex);
             var message = "Ошибка экспорта CSV: " + ex.GetBaseException().Message;
-            SetPageStatus(message, StatusKind.Error);
-            _vm.SetStatus(message);
-        }
-    }
-
-    private async void DataLink_Click(object? sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var marked = _vm.MarkedOperations();
-            if (marked.Count == 0)
-            {
-                SetPageStatus("Нет отмеченных операций — отметьте строки в таблице.", StatusKind.Warning);
-                return;
-            }
-            var path = await Dialogs.PickCsvSaveAsync(TopLevel.GetTopLevel(this), $"datalink_{DateTime.Now:yyyy-MM-dd_HHmm}.csv");
-            if (path is null) return;
-            var markedOps = marked.Select(r => r.Operation).ToList();
-            var allOps = _vm.Operations.Select(r => r.Operation).ToList();
-            var processedAt = _vm.Snapshot.LoadedAt;
-            var result = await Task.Run(() =>
-            {
-                var samples = DataLinkCollector.Collect(markedOps, allOps, processedAt);
-                DataLinkCsv.Write(path, samples);
-                var rows = samples.Sum(s => Math.Max(1, s.Times.Count));
-                return (Tags: samples.Count, Rows: rows);
-            });
-            var name = Path.GetFileName(path);
-            SetPageStatus($"DataLink CSV сохранён: тегов — {result.Tags}, строк — {result.Rows} → {name}", StatusKind.Success);
-            _vm.SetStatus($"DataLink CSV: отмеченных операций — {marked.Count}, тегов — {result.Tags}, строк — {result.Rows} ({path}).");
-        }
-        catch (Exception ex)
-        {
-            AppLog.Error("DataLink CSV export failed", ex);
-            var message = "Ошибка DataLink CSV: " + ex.GetBaseException().Message;
             SetPageStatus(message, StatusKind.Error);
             _vm.SetStatus(message);
         }

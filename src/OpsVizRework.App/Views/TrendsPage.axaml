@@ -77,7 +77,7 @@
 
   <Grid RowDefinitions="Auto,*">
     <!-- Шапка страницы: контекст + действия -->
-    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="2,0,2,10" MinHeight="36">
+    <Grid x:Name="PageHeader" Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="2,0,2,10" MinHeight="36">
       <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="11" VerticalAlignment="Center">
         <TextBlock Text="Тренды" Classes="h1" VerticalAlignment="Center" />
         <Border Width="1" Height="26" Background="{StaticResource BorderBrush2}" VerticalAlignment="Center" IsVisible="{Binding HasRequest}" />
@@ -168,6 +168,8 @@
               </Button>
               <Button x:Name="CancelReadButton" AutomationProperties.AutomationId="trends-cancel-read" AutomationProperties.Name="Отменить чтение" Classes="toolbar" Click="CancelRead_Click" IsVisible="{Binding IsBusy}" IsEnabled="{Binding CanCancel}"
                       Content="Стоп" ToolTip.Tip="Отменить чтение из PI (остановится после текущего тега)" Padding="9,5" MinHeight="30" VerticalAlignment="Center" />
+              <Button x:Name="CollapseTagsButton" Classes="toolbar" Click="CollapseTags_Click" Padding="8,5" MinHeight="30" VerticalAlignment="Center"
+                      Content="Свернуть" ToolTip.Tip="Свернуть панель тегов, чтобы освободить место графику и таблице" />
             </StackPanel>
           </Grid>
 
@@ -240,6 +242,18 @@
         </Grid>
       </Border>
 
+      <!-- Свёрнутая панель тегов: одна компактная строка -->
+      <Border x:Name="TagsCollapsedBar" Grid.Row="0" Classes="card" ClipToBounds="True" IsVisible="False" Margin="0,0,0,10" Padding="12,8">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <TextBlock Text="{Binding TagsHeader}" Classes="eyebrow" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding VisibleSummary}" Classes="caption" FontSize="10.5" VerticalAlignment="Center" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="toolbar" Click="ExpandTags_Click" Content="Развернуть теги" Padding="9,4" MinHeight="28" FontSize="11.5"
+                  ToolTip.Tip="Показать панель тегов, поиск и кнопку чтения из PI" />
+        </Grid>
+      </Border>
+
       <Grid x:Name="MainAreaHost" Grid.Row="1">
         <!-- Пустое состояние: запроса ещё не было -->
         <Border x:Name="EmptyCard" Classes="card" IsVisible="{Binding IsEmptyState}" VerticalAlignment="Center" HorizontalAlignment="Center"
@@ -293,17 +307,27 @@
         <ScrollViewer x:Name="ChartScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasRequest}">
           <StackPanel Spacing="10" Margin="0,0,4,8">
             <!-- Карточка графика: легенда, график, readout -->
-            <Border Classes="card" Padding="0" ClipToBounds="True">
-              <Grid RowDefinitions="Auto,Auto,Auto">
-                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="14,10,14,4" MinHeight="24">
-                  <WrapPanel x:Name="LegendPanel" Orientation="Horizontal" VerticalAlignment="Center" />
+            <Border x:Name="ChartCard" Classes="card" Padding="0" ClipToBounds="True">
+              <Grid RowDefinitions="Auto,Auto">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="14,10,14,4" MinHeight="24">
+                  <Grid Grid.Column="0">
+                    <WrapPanel x:Name="LegendPanel" Orientation="Horizontal" VerticalAlignment="Center" />
+                    <TextBlock x:Name="ChartCollapsedLabel" Text="График" Classes="h3" IsVisible="False" VerticalAlignment="Center" />
+                  </Grid>
                   <TextBlock Grid.Column="1" Text="{Binding ZoomText}" ToolTip.Tip="{Binding ZoomToolTip}" Classes="caption" FontSize="11"
                              VerticalAlignment="Center" Margin="10,0,0,0" Foreground="{StaticResource MutedBrush}" />
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="10,0,0,0">
+                    <Button x:Name="ChartCollapseButton" Classes="toolbar" Click="ChartCollapse_Click" Padding="8,4" MinHeight="28" FontSize="11.5"
+                            Content="Свернуть" ToolTip.Tip="Свернуть график, оставив только заголовок" />
+                    <Button x:Name="ChartMaxButton" Classes="toolbar" Click="ChartMax_Click" Padding="8,4" MinHeight="28" FontSize="11.5"
+                            Content="На весь экран" ToolTip.Tip="Развернуть график на всю страницу; Esc — вернуть обычный вид" />
+                  </StackPanel>
                 </Grid>
-                <Border Grid.Row="1" Margin="4,0,4,0">
+                <Grid x:Name="ChartBody" Grid.Row="1" RowDefinitions="Auto,Auto">
+                <Border Grid.Row="0" Margin="4,0,4,0">
                   <controls:TrendChart x:Name="Chart" AutomationProperties.AutomationId="trends-chart" Height="410" />
                 </Border>
-                <Border Grid.Row="2" Margin="12,6,12,12" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderSoftBrush}"
+                <Border Grid.Row="1" Margin="12,6,12,12" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderSoftBrush}"
                         BorderThickness="1" CornerRadius="9" Padding="10,7" MinHeight="38">
                   <Grid ColumnDefinitions="Auto,*">
                     <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center" IsVisible="{Binding HasCursor}">
@@ -336,11 +360,12 @@
                     </ItemsControl>
                   </Grid>
                 </Border>
+                </Grid>
               </Grid>
             </Border>
 
             <!-- Замечания чтения: ошибки тегов, недоступность PI, лимит, лог провайдера -->
-            <Border Classes="card" Padding="10,10,10,4" IsVisible="{Binding HasMessages}">
+            <Border x:Name="MessagesCard" Classes="card" Padding="10,10,10,4" IsVisible="{Binding HasMessages}">
               <ItemsControl ItemsSource="{Binding Messages}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
@@ -356,18 +381,25 @@
             </Border>
 
             <!-- Таблица значений -->
-            <Border Classes="card" Padding="0" ClipToBounds="True">
-              <Grid RowDefinitions="Auto,Auto,Auto">
-                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="14,9,14,6">
+            <Border x:Name="TableCard" Classes="card" Padding="0" ClipToBounds="True">
+              <Grid RowDefinitions="Auto,Auto">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="14,9,14,6">
                   <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <TextBlock Text="Таблица значений" Classes="h3" />
                     <TextBlock Text="{Binding TableSummary}" Classes="caption" VerticalAlignment="Center" />
                   </StackPanel>
                   <TextBlock Grid.Column="1" Text="время — момент архивной записи; наведите на ячейку, чтобы увидеть, откуда взято значение" Classes="caption"
-                             FontSize="10.5" VerticalAlignment="Center" Foreground="{StaticResource FaintBrush}" TextTrimming="CharacterEllipsis" MaxWidth="520" />
+                             FontSize="10.5" VerticalAlignment="Center" Foreground="{StaticResource FaintBrush}" TextTrimming="CharacterEllipsis" MaxWidth="360" />
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="10,0,0,0">
+                    <Button x:Name="TableCollapseButton" Classes="toolbar" Click="TableCollapse_Click" Padding="8,4" MinHeight="28" FontSize="11.5"
+                            Content="Свернуть" ToolTip.Tip="Свернуть таблицу значений, оставив только заголовок" />
+                    <Button x:Name="TableMaxButton" Classes="toolbar" Click="TableMax_Click" Padding="8,4" MinHeight="28" FontSize="11.5"
+                            Content="На весь экран" ToolTip.Tip="Развернуть таблицу значений на всю страницу; Esc — вернуть обычный вид" />
+                  </StackPanel>
                 </Grid>
-                <TextBlock Grid.Row="1" Text="{Binding TableHint}" Classes="muted" TextWrapping="Wrap" Margin="14,2,14,14" IsVisible="{Binding NoTable}" />
-                <ScrollViewer x:Name="TableViewport" Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" IsVisible="{Binding HasTable}">
+                <Grid x:Name="TableBody" Grid.Row="1">
+                <TextBlock Text="{Binding TableHint}" Classes="muted" TextWrapping="Wrap" Margin="14,2,14,14" IsVisible="{Binding NoTable}" />
+                <ScrollViewer x:Name="TableViewport" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" IsVisible="{Binding HasTable}">
                   <Grid RowDefinitions="Auto,Auto" Width="{Binding TableWidth}" HorizontalAlignment="Left">
                     <Border Grid.Row="0" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,1,0,1">
                       <StackPanel Orientation="Horizontal">
@@ -422,6 +454,7 @@
                     </ListBox>
                   </Grid>
                 </ScrollViewer>
+                </Grid>
               </Grid>
             </Border>
           </StackPanel>

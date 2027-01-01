@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -23,6 +24,12 @@ public partial class TrendsPage : UserControl
     private readonly MainViewModel _main;
     private readonly TrendsViewModel _vm;
     private int _syncedRequestVersion = int.MinValue;
+    private TopLevel? _topLevel;
+    private bool _tagsCollapsed;
+    private bool _chartCollapsed;
+    private bool _tableCollapsed;
+    private bool _chartMax;
+    private bool _tableMax;
 
     public TrendsPage(MainViewModel vm)
     {
@@ -36,6 +43,18 @@ public partial class TrendsPage : UserControl
         Chart.ViewChanged += OnChartViewChanged;
         Chart.CursorChanged += OnChartCursorChanged;
         TableViewport.SizeChanged += (_, _) => UpdateTableFill();
+        MainAreaHost.SizeChanged += (_, _) => UpdateMaxSize();
+        _main.PageChanged += OnMainPageChanged;
+        AttachedToVisualTree += (_, _) =>
+        {
+            _topLevel = TopLevel.GetTopLevel(this);
+            _topLevel?.AddHandler(KeyDownEvent, OnTopLevelKeyDown, RoutingStrategies.Tunnel);
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            _topLevel?.RemoveHandler(KeyDownEvent, OnTopLevelKeyDown);
+            _topLevel = null;
+        };
 
         UpdateLayoutState();
         SyncChart();
@@ -96,13 +115,131 @@ public partial class TrendsPage : UserControl
 
     private void UpdateLayoutState()
     {
+        if (!_vm.HasRequest)
+        {
+            _chartMax = false;
+            _tableMax = false;
+        }
+        ApplyLayoutState();
+    }
+
+    /// <summary>
+    /// Раскладка страницы трендов: обычный вид, развёрнутый график/таблица на всю страницу
+    /// (Esc возвращает обычный вид) и свёрнутые панели тегов/графика/таблицы.
+    /// </summary>
+    private void ApplyLayoutState()
+    {
         var has = _vm.HasRequest;
-        // Теги — верхняя лента на всю ширину; основная область (график и таблица) всегда занимает
-        // всю ширину и всё оставшееся место под лентой (или всю высоту в пустом состоянии).
-        SidebarCard.IsVisible = has;
-        ChartScroll.IsVisible = has;
         EmptyCard.IsVisible = !has;
         MainAreaHost.Margin = new Thickness(0);
+        if (!has)
+        {
+            PageHeader.IsVisible = true;
+            SidebarCard.IsVisible = false;
+            TagsCollapsedBar.IsVisible = false;
+            ChartScroll.IsVisible = false;
+            return;
+        }
+
+        var maximized = _chartMax || _tableMax;
+        PageHeader.IsVisible = !maximized;
+        ChartScroll.IsVisible = true;
+        MessagesCard.IsVisible = !maximized;
+
+        if (maximized)
+        {
+            try { ChartScroll.Offset = new Vector(0, 0); }
+            catch { /* прокрутка не критична */ }
+            SidebarCard.IsVisible = false;
+            TagsCollapsedBar.IsVisible = false;
+            ChartCard.IsVisible = _chartMax;
+            TableCard.IsVisible = _tableMax;
+            ChartBody.IsVisible = true;
+            TableBody.IsVisible = true;
+            if (_chartMax)
+            {
+                ChartCollapsedLabel.IsVisible = false;
+                LegendPanel.IsVisible = true;
+                ChartCollapseButton.IsVisible = false;
+                ChartMaxButton.Content = "Восстановить (Esc)";
+                ToolTip.SetTip(ChartMaxButton, "Вернуть обычный вид (Esc)");
+            }
+            else
+            {
+                TableCollapseButton.IsVisible = false;
+                TableMaxButton.Content = "Восстановить (Esc)";
+                ToolTip.SetTip(TableMaxButton, "Вернуть обычный вид (Esc)");
+            }
+            UpdateMaxSize();
+            return;
+        }
+
+        SidebarCard.IsVisible = !_tagsCollapsed;
+        TagsCollapsedBar.IsVisible = _tagsCollapsed;
+        ChartCard.IsVisible = true;
+        TableCard.IsVisible = true;
+        ChartBody.IsVisible = !_chartCollapsed;
+        TableBody.IsVisible = !_tableCollapsed;
+        LegendPanel.IsVisible = true;
+        ChartCollapsedLabel.IsVisible = _chartCollapsed;
+        ChartCollapseButton.IsVisible = true;
+        TableCollapseButton.IsVisible = true;
+        ChartMaxButton.IsVisible = true;
+        TableMaxButton.IsVisible = true;
+        ChartCollapseButton.Content = _chartCollapsed ? "Развернуть" : "Свернуть";
+        ToolTip.SetTip(ChartCollapseButton, _chartCollapsed ? "Показать график" : "Свернуть график, оставив только заголовок");
+        ChartMaxButton.Content = "На весь экран";
+        ToolTip.SetTip(ChartMaxButton, "Развернуть график на всю страницу; Esc — вернуть обычный вид");
+        TableCollapseButton.Content = _tableCollapsed ? "Развернуть" : "Свернуть";
+        ToolTip.SetTip(TableCollapseButton, _tableCollapsed ? "Показать таблицу значений" : "Свернуть таблицу значений, оставив только заголовок");
+        TableMaxButton.Content = "На весь экран";
+        ToolTip.SetTip(TableMaxButton, "Развернуть таблицу значений на всю страницу; Esc — вернуть обычный вид");
+        ValuesList.Height = 170;
+        UpdateChartHeight();
+    }
+
+    private void UpdateMaxSize()
+    {
+        if (!_chartMax && !_tableMax) return;
+        try
+        {
+            var avail = MainAreaHost.Bounds.Height;
+            if (avail <= 10) return;
+            if (_chartMax)
+            {
+                var h = Math.Max(220, avail - 118);
+                if (double.IsNaN(Chart.Height) || Math.Abs(Chart.Height - h) > 0.5) Chart.Height = h;
+            }
+            else if (_tableMax)
+            {
+                var h = Math.Max(150, avail - 100);
+                if (Math.Abs(ValuesList.Height - h) > 0.5) ValuesList.Height = h;
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("Trends maximize layout", ex);
+        }
+    }
+
+    private void OnMainPageChanged()
+    {
+        if (_main.CurrentPage == AppPage.Trends || (!_chartMax && !_tableMax)) return;
+        _chartMax = false;
+        _tableMax = false;
+        ApplyLayoutState();
+    }
+
+    private void OnTopLevelKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (_main.CurrentPage != AppPage.Trends) return;
+        if (e.Key == Key.Escape && (_chartMax || _tableMax))
+        {
+            e.Handled = true;
+            _chartMax = false;
+            _tableMax = false;
+            ApplyLayoutState();
+        }
     }
 
     private void SyncChart()
@@ -122,6 +259,11 @@ public partial class TrendsPage : UserControl
 
     private void UpdateChartHeight()
     {
+        if (_chartMax)
+        {
+            UpdateMaxSize();
+            return;
+        }
         var height = TrendChart.ComputeHeight(_vm.Mode, _vm.VisibleTagCount);
         if (double.IsNaN(Chart.Height) || Math.Abs(Chart.Height - height) > 0.5)
             Chart.Height = height;
@@ -245,6 +387,46 @@ public partial class TrendsPage : UserControl
     }
 
     // ------------------------------------------------------------------ обработчики кнопок
+
+    private void CollapseTags_Click(object? sender, RoutedEventArgs e)
+    {
+        _tagsCollapsed = true;
+        ApplyLayoutState();
+    }
+
+    private void ExpandTags_Click(object? sender, RoutedEventArgs e)
+    {
+        _tagsCollapsed = false;
+        ApplyLayoutState();
+    }
+
+    private void ChartCollapse_Click(object? sender, RoutedEventArgs e)
+    {
+        _chartCollapsed = !_chartCollapsed;
+        ApplyLayoutState();
+    }
+
+    private void ChartMax_Click(object? sender, RoutedEventArgs e)
+    {
+        _chartCollapsed = false;
+        _tableMax = false;
+        _chartMax = !_chartMax;
+        ApplyLayoutState();
+    }
+
+    private void TableCollapse_Click(object? sender, RoutedEventArgs e)
+    {
+        _tableCollapsed = !_tableCollapsed;
+        ApplyLayoutState();
+    }
+
+    private void TableMax_Click(object? sender, RoutedEventArgs e)
+    {
+        _tableCollapsed = false;
+        _chartMax = false;
+        _tableMax = !_tableMax;
+        ApplyLayoutState();
+    }
 
     private void ShowAllTags_Click(object? sender, RoutedEventArgs e)
     {
