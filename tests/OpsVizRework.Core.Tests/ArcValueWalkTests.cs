@@ -134,4 +134,52 @@ public class ArcValueWalkTests
         Assert.Equal(3, points.Count);
         Assert.Contains("слишком много записей", error);
     }
+
+    [Fact]
+    public void Collect_stops_gracefully_when_archive_end_marker_has_no_time()
+    {
+        var from = new DateTime(2027, 1, 1, 10, 0, 0);
+        var to = from.AddHours(1);
+        var t1 = from.AddMinutes(10);
+        var t2 = from.AddMinutes(20);
+
+        // До первой архивной записи ArcValue отдаёт «пустую» запись без времени (значение 0).
+        Func<DateTime, (double? Value, DateTime? ArchiveTime)> read = moment =>
+        {
+            if (moment >= t2) return (2.0, t2);
+            if (moment >= t1) return (1.0, t1);
+            return (0.0, null);
+        };
+
+        var points = PiArcValueWalk.Collect(from, to, read, out var error);
+
+        Assert.Equal("", error);
+        Assert.Equal(new[] { t1, t2 }, points.Select(p => p.RequestedAt).ToArray());
+        Assert.Equal(new double?[] { 1.0, 2.0 }, points.Select(p => p.Value).ToArray());
+    }
+
+    [Fact]
+    public void Collect_skips_initial_record_without_time_and_finds_archive()
+    {
+        var from = new DateTime(2027, 1, 1, 10, 0, 0);
+        var to = from.AddHours(1);
+        var t1 = from.AddMinutes(10);
+        var t2 = from.AddMinutes(59).AddSeconds(30);
+
+        // На «сейчас» (11:00) и позже ArcValue отдаёт текущий снапшот без времени;
+        // в пределах минуты до архивной записи — уже нормальные значения.
+        Func<DateTime, (double? Value, DateTime? ArchiveTime)> read = moment =>
+        {
+            if (moment > t2) return (0.0, null);
+            if (moment >= t2) return (2.0, t2);
+            if (moment >= t1) return (1.0, t1);
+            return (0.0, null);
+        };
+
+        var points = PiArcValueWalk.Collect(from, to, read, out var error);
+
+        Assert.Equal("", error);
+        Assert.Equal(new[] { t1, t2 }, points.Select(p => p.RequestedAt).ToArray());
+        Assert.Equal(new double?[] { 1.0, 2.0 }, points.Select(p => p.Value).ToArray());
+    }
 }

@@ -401,6 +401,7 @@ internal static class PiArcValueWalk
         var recordsInRange = 0;
         var missingValue = 0;
         var iterations = 0;
+        var noTimeStreak = 0;
         var maxIterations = Math.Max(64, maxRecords * 4);
 
         while (cursor >= from && points.Count < maxRecords)
@@ -427,9 +428,22 @@ internal static class PiArcValueWalk
             {
                 // ArcValue вернул «нет записи» (значения и времени нет) — раньше from записей нет.
                 if (!value.HasValue) break;
+                // Значение есть, а время не прочиталось. Это может быть служебная/текущая запись
+                // без отметки времени. Немного отступаем назад: если дальше пойдут нормальные
+                // архивные записи — продолжаем; если уже собрали точки и дальше только такие
+                // записи — считаем, что дошли до начала архива, и завершаем без ошибки.
+                var limit = points.Count > 0 ? 30 : 60;
+                if (noTimeStreak < limit)
+                {
+                    noTimeStreak++;
+                    cursor = cursor.AddSeconds(-1);
+                    continue;
+                }
+                if (points.Count > 0) break;
                 error = "ArcValue не вернул время архивной записи (PIValue.TimeStamp)";
                 break;
             }
+            noTimeStreak = 0;
 
             var t = time.Value;
             if (t > to)
