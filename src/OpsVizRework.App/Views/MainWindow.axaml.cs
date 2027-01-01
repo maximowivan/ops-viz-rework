@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     private readonly OperationsPage _operations;
     private readonly SchemaPage _schema;
     private readonly TrendsPage _trends;
+    private readonly LogsPage _logs;
     private readonly InspectorView _inspector;
     private Window? _helpWindow;
     private AuditWindow? _auditWindow;
@@ -30,6 +31,7 @@ public partial class MainWindow : Window
         _operations = new OperationsPage(_vm);
         _schema = new SchemaPage(_vm);
         _trends = new TrendsPage(_vm);
+        _logs = new LogsPage(_vm);
         _inspector = new InspectorView(_vm);
         InspectorContent.Content = _inspector;
 
@@ -112,10 +114,14 @@ public partial class MainWindow : Window
             case AppPage.Trends:
                 PageHost.Content = _trends;
                 break;
+            case AppPage.Logs:
+                PageHost.Content = _logs;
+                break;
         }
         NavOperations.Classes.Set("active", _vm.CurrentPage == AppPage.Operations);
         NavSchema.Classes.Set("active", _vm.CurrentPage == AppPage.Schema);
         NavTrends.Classes.Set("active", _vm.CurrentPage == AppPage.Trends);
+        NavLogs.Classes.Set("active", _vm.CurrentPage == AppPage.Logs);
         UpdateInspectorVisibility();
     }
 
@@ -169,11 +175,13 @@ public partial class MainWindow : Window
         if (_vm.CurrentPage == AppPage.Operations) _operations.FocusSearch();
         else if (_vm.CurrentPage == AppPage.Schema) _schema.FocusSearch();
         else if (_vm.CurrentPage == AppPage.Trends) _trends.FocusSearch();
+        else if (_vm.CurrentPage == AppPage.Logs) _logs.FocusSearch();
     }
 
     private void NavOperations_Click(object? sender, RoutedEventArgs e) => _vm.Navigate(AppPage.Operations);
     private void NavSchema_Click(object? sender, RoutedEventArgs e) => _vm.Navigate(AppPage.Schema);
     private void NavTrends_Click(object? sender, RoutedEventArgs e) => _vm.Navigate(AppPage.Trends);
+    private void NavLogs_Click(object? sender, RoutedEventArgs e) => _vm.Navigate(AppPage.Logs);
 
     private void PrevDay_Click(object? sender, RoutedEventArgs e) => _vm.ShiftPeriod(-1);
     private void NextDay_Click(object? sender, RoutedEventArgs e) => _vm.ShiftPeriod(1);

@@ -31,6 +31,12 @@
               <TextBlock Text="Тренды" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
+          <Button x:Name="NavLogs" Classes="nav-tab" Click="NavLogs_Click" ToolTip.Tip="Логи: просмотр файлов журналов и поиск по содержимому (например, по UID операции)">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <PathIcon Data="{StaticResource IconFile}" Width="15" Height="15" />
+              <TextBlock Text="Логи" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
         </StackPanel>
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="8">

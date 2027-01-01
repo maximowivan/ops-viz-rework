@@ -9,6 +9,7 @@ public sealed class AppSettings
 {
     public const double DefaultThresholdPct = 5.0;
     public const int DefaultStaleMinutes = 15;
+    public const string DefaultLogsDirectory = @"C:\vpiems\Log";
 
     public double DivergenceThresholdPct { get; set; } = DefaultThresholdPct;
     public int StaleAfterMinutes { get; set; } = DefaultStaleMinutes;
@@ -22,6 +23,9 @@ public sealed class AppSettings
 
     /// <summary>Сервер PI для чтения значений (как Servers("10.1.1.30") в макросе Excel).</summary>
     public string PiServer { get; set; } = "10.1.1.30";
+
+    /// <summary>Папка с файлами журналов для вкладки «Логи».</summary>
+    public string LogsDirectory { get; set; } = DefaultLogsDirectory;
 
     public string? LastFilePath { get; set; }
     public List<string> HiddenObjects { get; set; } = new();
@@ -65,6 +69,8 @@ public sealed class AppSettings
         if (StaleAfterMinutes > 24 * 60) StaleAfterMinutes = 24 * 60;
         if (string.IsNullOrWhiteSpace(PiServer)) PiServer = "10.1.1.30";
         PiServer = PiServer.Trim();
+        if (string.IsNullOrWhiteSpace(LogsDirectory)) LogsDirectory = DefaultLogsDirectory;
+        LogsDirectory = LogsDirectory.Trim();
         HiddenObjects ??= new List<string>();
         return this;
     }
@@ -110,4 +116,3 @@ public sealed class AppSettings
             : SqlTransferLoader.NormalizeConnectionString(ConnectionString);
     }
 }
-

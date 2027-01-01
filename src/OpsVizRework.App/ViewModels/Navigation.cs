@@ -4,7 +4,8 @@ public enum AppPage
 {
     Operations,
     Schema,
-    Trends
+    Trends,
+    Logs
 }
 
 /// <summary>Тег, который нужно показать на тренде, и его роль в контексте.</summary>

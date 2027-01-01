@@ -71,7 +71,7 @@ public sealed partial class MainViewModel : ObservableObject
     public string PeriodText => _period.ToString();
     public AppPage CurrentPage => _currentPage;
     public OperationRow? SelectedRow => _selectedRow;
-    public bool IsInspectorVisible => _selectedRow is not null && _currentPage != AppPage.Trends;
+    public bool IsInspectorVisible => _selectedRow is not null && _currentPage != AppPage.Trends && _currentPage != AppPage.Logs;
     public bool HasData => _allRows.Count > 0;
     public bool HasVisibleData => Operations.Count > 0;
     public bool IsEmpty => Snapshot.Origin == DataOrigin.Empty;
@@ -105,6 +105,7 @@ public sealed partial class MainViewModel : ObservableObject
     public IReadOnlySet<string> HiddenObjects => _hidden;
     public int HiddenCount => _hidden.Count;
     public string HiddenText => $"Показать скрытые ({_hidden.Count})";
+    public string LogsDirectory => _settings.LogsDirectory;
 
     public OperationRow? LastSelectedRow { get; private set; }
     /// <summary>Последний выбранный цвет отметки (для галочки в таблице: включить = этим цветом).</summary>
@@ -612,6 +613,16 @@ public sealed partial class MainViewModel : ObservableObject
     public void SetStatus(string text)
     {
         if (!string.IsNullOrWhiteSpace(text)) StatusText = text;
+    }
+
+    /// <summary>Запомнить папку логов, выбранную на вкладке «Логи».</summary>
+    public void SetLogsDirectory(string? path)
+    {
+        var next = (path ?? "").Trim();
+        if (next.Length == 0 || string.Equals(_settings.LogsDirectory, next, StringComparison.OrdinalIgnoreCase)) return;
+        _settings.LogsDirectory = next;
+        _settings.Save();
+        OnPropertyChanged(nameof(LogsDirectory));
     }
 
     private void ReportError(string title, Exception ex, bool logOnly = false)

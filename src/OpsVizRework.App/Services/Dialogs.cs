@@ -23,6 +23,25 @@ public static class Dialogs
         return files.Count > 0 ? files[0].TryGetLocalPath() : null;
     }
 
+    /// <summary>Выбор папки (например, папки логов).</summary>
+    public static async Task<string?> PickFolderAsync(TopLevel? top, string title, string? suggestedPath = null)
+    {
+        if (top is null) return null;
+        IStorageFolder? start = null;
+        if (!string.IsNullOrWhiteSpace(suggestedPath))
+        {
+            try { start = await top.StorageProvider.TryGetFolderFromPathAsync(suggestedPath); }
+            catch { /* необязательная стартовая папка */ }
+        }
+        var folders = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+            SuggestedStartLocation = start
+        });
+        return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
+    }
+
     public static async Task<string?> PickSaveAsync(TopLevel? top, string title, string suggestedName, string extension, string typeName)
     {
         if (top is null) return null;
@@ -42,4 +61,3 @@ public static class Dialogs
     public static Task<string?> PickMarkdownSaveAsync(TopLevel? top, string suggestedName) =>
         PickSaveAsync(top, "Сохранить отчёт", suggestedName, "md", "Markdown");
 }
-
