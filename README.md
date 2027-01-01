@@ -5,7 +5,7 @@
 «выбранный период → проблемные операции → разбор операции с доказательствами → тренд → отчёт».
 
 Репозиторий: [maximowivan/ops-viz-rework](https://github.com/maximowivan/ops-viz-rework).
-Релиз: [v3.4.5](https://github.com/maximowivan/ops-viz-rework/releases/tag/v3.4.5)
+Релиз: [v3.4.6](https://github.com/maximowivan/ops-viz-rework/releases/tag/v3.4.6)
 (portable-сборки приложены к релизу; локальная рабочая копия — `A:\opsviz_rework`).
 Оригинал `A:\opsviz2` не изменялся; полная копия исходного состояния —
 `A:\opsviz2_legacy_copy`. См. [ANALYSIS.md](docs/ANALYSIS.md) и [PLAN.md](docs/PLAN.md).
@@ -17,7 +17,7 @@
 - `dist\OpsVizRework-win64\OpsVizRework.exe` — один файл, self-contained win-x64;
 - `dist\OpsVizRework-win64-folder\OpsVizRework.exe` — папка (запасной вариант, если антивирус блокирует single-file);
 - `dist\OpsVizRework-win32\OpsVizRework.exe` — x86-сборка (если нужен 32-битный PI SDK COM);
-- `dist\OpsVizRework-v3.4.5-*.zip` — архивы для флешки.
+- `dist\OpsVizRework-v3.4.6-*.zip` — архивы для флешки.
 
 Запуск демо-набора прямо из проводника или командной строки:
 
@@ -147,7 +147,7 @@ OpsVizRework.exe --demo
   PI SDK он даёт `DISP_E_TYPEMISMATCH`). На рабочем PI SDK 1.4.7 `RecordedValues` вернул
   `E_NOTIMPL`, поэтому при отказе включается **запасной пошаговый обход `ArcValue`** —
   проверенный на работе путь: от конца периода назад по фактическим временам архивных записей
-  (до 5000 записей на тег; будущее не запрашивается; записи без времени в конце/в начале
+  (до 200 000 записей на тег; будущее не запрашивается; записи без времени в конце/в начале
   архива обход не роняют). Если не вышло и это — подробности в
   `%AppData%\OpsVizRework\pi-range-error.txt` (секции дописываются по тегам, только по упавшим).
 - Значения и записи архива читаются с фактическим временем архивной записи
@@ -221,7 +221,7 @@ powershell -ExecutionPolicy Bypass -File tools\publish.ps1
 Не проверялось вживую (нет доступа к контуру предприятия): подключение к рабочему SQL
 Server и PI Collective, реальные значения/времена архивных записей PI, открытие PDI (не
 переносились). Чтение значения `ArcValue` через vtable проверено на работе (с 2.1.4/2.2.1);
-`RecordedValues` на рабочем PI SDK 1.4.7 вернул `E_NOTIMPL`, поэтому полный архив (3.4.5)
+`RecordedValues` на рабочем PI SDK 1.4.7 вернул `E_NOTIMPL`, поэтому полный архив (3.4.6)
 читается запасным обходом `ArcValue` и временем `PITime` — это проверяется на рабочем ПК;
 при отказе пришлите `%AppData%\OpsVizRework\pi-range-error.txt`. SQL-запрос и COM-обвязка
 `Servers → PIPoints → Data` сохранены из версии 2.2.1; для проверки на работе предусмотрены
@@ -233,5 +233,5 @@ Server и PI Collective, реальные значения/времена арх
 Внутренний инструмент. В репозитории нет паролей/токенов; строка подключения по умолчанию
 использует Windows-авторизацию. Демо-данные и отчёты по ним синтетические. Исходники
 опубликованы в [maximowivan/ops-viz-rework](https://github.com/maximowivan/ops-viz-rework),
-сборки — в релизе [v3.4.5](https://github.com/maximowivan/ops-viz-rework/releases/tag/v3.4.5)
+сборки — в релизе [v3.4.6](https://github.com/maximowivan/ops-viz-rework/releases/tag/v3.4.6)
 (папка `dist\` в git не входит и собрана локально из этого же коммита).

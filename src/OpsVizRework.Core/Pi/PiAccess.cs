@@ -379,7 +379,11 @@ public static class PiDiagnostics
 /// </summary>
 internal static class PiArcValueWalk
 {
-    public const int DefaultMaxRecords = 5000;
+    /// <summary>
+    /// Практический потолок на один тег для запасного обхода (защита от бесконечного цикла).
+    /// 5000 было мало: плотные теги (масса резервуара) дают >5000 записей за 14 часов.
+    /// </summary>
+    public const int DefaultMaxRecords = 200_000;
 
     /// <summary>
     /// Собрать точки архива за [from, to]. <paramref name="read"/> вызывается с моментом
@@ -483,7 +487,11 @@ internal static class PiArcValueWalk
         }
 
         if (error.Length == 0 && points.Count >= maxRecords)
-            error = $"слишком много записей (>{maxRecords}) для запасного обхода через ArcValue";
+        {
+            var oldest = points.Count > 0 ? points[^1].RequestedAt : (DateTime?)null;
+            error = $"слишком много записей (>{maxRecords}) для запасного обхода через ArcValue" +
+                    (oldest.HasValue ? $"; собрано {points.Count}, самая старая {oldest.Value:dd.MM.yyyy HH:mm:ss}" : "");
+        }
         if (error.Length == 0 && points.Count == 0 && recordsInRange > 0)
             error = $"ArcValue прочитал {recordsInRange} записей, но ни одна не дала числового значения (без значения: {missingValue})";
 

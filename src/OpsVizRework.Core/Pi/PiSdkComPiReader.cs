@@ -576,6 +576,30 @@ internal sealed class PiSdkComPiReader : IPiPointReader
             errors.Add("vtable _PIData.RecordedValues: объект не поддерживает интерфейс 1CB86961-CE23-11D2-BF1D-0060B0290178");
         }
 
+        // 1b. Эксперимент: «прямой» порядок аргументов в rgvarg. Стандарт COM требует
+        //     обратный порядок (и мы его используем ниже), но некоторые самодельные
+        //     реализации IDispatch у PI SDK могут читать rgvarg[0] как первый аргумент —
+        //     тогда argErr=0 на всех попытках объясняется именно этим. Недорогая проверка.
+        foreach (var attempt in BuildForwardDispatchAttempts(from, to))
+        {
+            if (!TryInvokeDispatchMethod(data, "RecordedValues", attempt.Args, out var result, out var error, reverseArgs: false))
+            {
+                errors.Add($"{attempt.Label} [rgvarg forward]: {error}");
+                continue;
+            }
+            if (result is null)
+            {
+                errors.Add($"{attempt.Label} [rgvarg forward]: метод вернул null");
+                continue;
+            }
+            if (!TryEnumerateComValues(result, out var items, out var enumerateError))
+            {
+                errors.Add($"{attempt.Label} [rgvarg forward]: {enumerateError}");
+                continue;
+            }
+            return items;
+        }
+
         // 2. Запасной путь — прежний перебор через IDispatch (оставлен как в 3.4.2).
         foreach (var attempt in BuildRecordedValueAttempts(from, to))
         {
@@ -597,6 +621,34 @@ internal sealed class PiSdkComPiReader : IPiPointReader
             return items;
         }
         throw new PiException("RecordedValues не вызвался: " + PiArchiveRange.Summarize(errors, 3));
+    }
+
+    /// <summary>
+    /// Небольшой набор вызовов RecordedValues с аргументами в прямом порядке rgvarg
+    /// (rgvarg[0] = StartTime) — проверка гипотезы о нестандартном IDispatch у PI SDK.
+    /// </summary>
+    private static List<(string Label, object?[] Args)> BuildForwardDispatchAttempts(DateTime from, DateTime to)
+    {
+        var now = DateTime.Now;
+        var formats = new (string Label, Func<DateTime, object> Convert)[]
+        {
+            ("PI-relative *-Ns", t => PiRelative(t, now)),
+            ("BSTR dd.MM.yyyy HH:mm:ss", t => t.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture)),
+            ("BSTR yyyy-MM-dd HH:mm:ss", t => t.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)),
+            ("DateTime", t => t),
+        };
+        var attempts = new List<(string Label, object?[] Args)>();
+        foreach (var format in formats)
+        {
+            var start = format.Convert(from);
+            var end = format.Convert(to);
+            foreach (var boundary in new[] { 3, 1, 0, 2 })
+            {
+                attempts.Add(($"RecordedValues(from,to,{boundary},\"\",0,null); {format.Label}", new object?[] { start, end, boundary, "", 0, null }));
+                attempts.Add(($"RecordedValues(from,to,{boundary}); {format.Label}", new object?[] { start, end, boundary }));
+            }
+        }
+        return attempts;
     }
 
     /// <summary>
@@ -980,12 +1032,12 @@ internal sealed class PiSdkComPiReader : IPiPointReader
         return TryInvokeRaw(collection, "get_Item", args, 1, out item, out _, out _);
     }
 
-    private static bool TryInvokeDispatchMethod(object target, string member, object?[] args, out object? result, out string error)
+    private static bool TryInvokeDispatchMethod(object target, string member, object?[] args, out object? result, out string error, bool reverseArgs = true)
     {
         // PI SDK — dual-интерфейс: пробуем и DISPATCH_METHOD (1), и combined (3).
-        if (TryInvokeRaw(target, member, args, 1, out result, out error, out _)) return true;
+        if (TryInvokeRaw(target, member, args, 1, out result, out error, out _, reverseArgs)) return true;
         var first = error;
-        if (TryInvokeRaw(target, member, args, 3, out result, out error, out _)) return true;
+        if (TryInvokeRaw(target, member, args, 3, out result, out error, out _, reverseArgs)) return true;
         error = "wFlags=1: " + first + "; wFlags=3: " + error;
         return false;
     }
@@ -998,7 +1050,7 @@ internal sealed class PiSdkComPiReader : IPiPointReader
     /// </summary>
     private static bool TryInvokeRaw(
         object target, string member, object?[] args, int wFlags,
-        out object? result, out string error, out int hresult)
+        out object? result, out string error, out int hresult, bool reverseArgs = true)
     {
         result = null;
         error = "";
@@ -1049,8 +1101,9 @@ internal sealed class PiSdkComPiReader : IPiPointReader
                 argsMem = Marshal.AllocHGlobal(VariantSize * count);
                 for (var i = 0; i < count; i++)
                 {
-                    // IDispatch::Invoke принимает rgvarg в обратном порядке: последний аргумент первым.
-                    var arg = args[count - 1 - i];
+                    // IDispatch::Invoke по стандарту COM принимает rgvarg в обратном порядке:
+                    // последний аргумент первым. reverseArgs=false — экспериментальный прямой порядок.
+                    var arg = reverseArgs ? args[count - 1 - i] : args[i];
                     var ptr = argsMem + i * VariantSize;
                     switch (arg)
                     {

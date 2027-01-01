@@ -105,12 +105,13 @@ OpsVizRework.Core
   `_PIData` (IID `1CB86961-CE23-11D2-BF1D-0060B0290178`, слот 12) с `rtAtOrBefore = 1`,
   `asynchStatus = null`; при неудаче — 12 попыток IDispatch (тип времени × третий аргумент).
   `RecordedValues` — тоже через vtable `_PIData` (слот 17; 6 аргументов как в Interop.PISDK:
-  DateTime/строки PI Time, boundary 3→1→0→2, `""`, `0`, `null`); перебор IDispatch — запасной.
+  DateTime/строки PI Time, boundary 3→1→0→2, `""`, `0`, `null`); перебор IDispatch — запасной
+  (в т.ч. 24 экспериментальные попытки с прямым порядком `rgvarg`, `[rgvarg forward]`).
   `PIValues` перечисляется через vtable `_PIValues` (0 `get_Count`, 1 `get_Item(Int32)`,
   1-based с запасным 0-based), затем IEnumerable/reflection/IDispatch.
   Если `RecordedValues` не сработал (на рабочем PI SDK 1.4.7 — `E_NOTIMPL`), `ReadRange` читает
   архив запасным обратным обходом `ArcValue` (`PiArcValueWalk`): от `to` к `from` по фактическим
-  временам `TimeStamp`, шаг на 1 мс назад, лимит 5000 записей на тег; будущее не запрашивается
+  временам `TimeStamp`, шаг на 1 мс назад, лимит 200 000 записей на тег; будущее не запрашивается
   (`to` обрезается до `now`), записи без времени в начале/конце архива обход не роняют (отступ
   1 с до 60/30 раз; при уже собранных точках — конец архива). Ошибка обеих попыток —
   в `PiSeries.Error`.
