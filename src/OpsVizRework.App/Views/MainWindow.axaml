@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="OpsVizRework.Views.MainWindow"
-        Title="OpsViz Rework — разбор операций"
+        Title="OperationOMSViewer — разбор операций"
         Icon="/Assets/app.ico"
         Width="1600" Height="980"
         MinWidth="1240" MinHeight="760"

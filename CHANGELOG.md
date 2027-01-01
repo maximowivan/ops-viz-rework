@@ -1,5 +1,29 @@
 # OpsViz Rework — история версий
 
+## 3.7.0 — 2027-01-02
+
+- **Переименование программы: OpsViz Rework → OperationOMSViewer.** Исполняемый файл теперь
+  `OperationOMSViewer.exe` (сборка: `AssemblyName=OperationOMSViewer`, `Product=OperationOMSViewer`),
+  заголовок окна — «OperationOMSViewer — разбор операций» / «OperationOMSViewer — демо-набор»,
+  заголовки «Справка — OperationOMSViewer» и «Настройки — OperationOMSViewer», `--version` печатает
+  `OperationOMSViewer 3.7.0.0`, обновлены `--help`, `--selftest`, диагностика, сообщения об ошибках.
+  Артефакты публикации: `dist\OperationOMSViewer-win64\`, `-win64-folder\`, `-win32\` и
+  `OperationOMSViewer-v3.7.0-*.zip`; avares-URI переведены на `OperationOMSViewer`.
+  Репозиторий/тег остаются `ops-viz-rework` (история GitHub сохранена), папка данных
+  `%AppData%\OpsVizRework` не менялась — настройки и логи переезжают без потерь. Внутренние
+  namespace/имена файлов проектов (`OpsVizRework.*`) не тронуты.
+- **Исправлен путь к логам по умолчанию: `\\pioms\Logs`.** В 3.6.0 ошибочно стоял
+  `C:\vpiems\Log` (неверно прочитано с фото); на самом деле это сетевой сервер **pioms**, шара
+  **Logs** (`\\pioms\Logs`; подтверждено и заметкой RESEARCH_OMS). Путь в поле «Папка логов»
+  по-прежнему можно изменить; старые ошибочные значения (`C:\vpiems\Log`, `\\pioms\Log`) при
+  загрузке настроек автоматически заменяются на `\\pioms\Logs`.
+- **Микробаг на «Трендах»: слово «График» больше не накладывается на теги.** В свёрнутом виде
+  карточки графика теперь скрывается легенда тегов (`LegendPanel.IsVisible = !_chartCollapsed`),
+  а вместо неё показывается заголовок «График»; в развёрнутом — наоборот.
+- Тесты ядра: **359/359**; Release — 0/0. Проверено: `--version` → `OperationOMSViewer 3.7.0.0`,
+  `--help`/`--selftest`, демо-запуск `OperationOMSViewer.exe` — окно с заголовком
+  «OperationOMSViewer — демо-набор», `crash.log` нет, ресурсы стилей загружаются (avares).
+
 ## 3.6.0 — 2027-01-02
 
 - **Новая вкладка «Логи».** Просмотр файлов журналов из папки с логами (по фото с работы —

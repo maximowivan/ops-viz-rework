@@ -1,11 +1,15 @@
-# OpsViz Rework
+# OperationOMSViewer
+
+> Прежнее название — **OpsViz Rework**; программа переименована в 3.7.0. Исполняемый файл —
+> `OperationOMSViewer.exe`, репозиторий и история релизов на GitHub остались прежними
+> (`ops-viz-rework`), папка данных `%AppData%\OpsVizRework` сохранена для совместимости настроек.
 
 **Рабочее место для разбора заявок по операциям перекачки I-OMS и PI System.**
 Полностью переписанная с нуля версия OpsViz 2: не набор окон, а сценарий
 «выбранный период → проблемные операции → разбор операции с доказательствами → тренд → отчёт».
 
 Репозиторий: [maximowivan/ops-viz-rework](https://github.com/maximowivan/ops-viz-rework).
-Релиз: [v3.6.0](https://github.com/maximowivan/ops-viz-rework/releases/tag/v3.6.0)
+Релиз: [v3.7.0](https://github.com/maximowivan/ops-viz-rework/releases/tag/v3.7.0)
 (portable-сборки приложены к релизу; локальная рабочая копия — `A:\opsviz_rework`).
 Оригинал `A:\opsviz2` не изменялся; полная копия исходного состояния —
 `A:\opsviz2_legacy_copy`. См. [ANALYSIS.md](docs/ANALYSIS.md) и [PLAN.md](docs/PLAN.md).
@@ -14,15 +18,15 @@
 
 Готовые portable-сборки (установка и .NET не нужны):
 
-- `dist\OpsVizRework-win64\OpsVizRework.exe` — один файл, self-contained win-x64;
-- `dist\OpsVizRework-win64-folder\OpsVizRework.exe` — папка (запасной вариант, если антивирус блокирует single-file);
-- `dist\OpsVizRework-win32\OpsVizRework.exe` — x86-сборка (если нужен 32-битный PI SDK COM);
-- `dist\OpsVizRework-v3.6.0-*.zip` — архивы для флешки.
+- `dist\OperationOMSViewer-win64\OperationOMSViewer.exe` — один файл, self-contained win-x64;
+- `dist\OperationOMSViewer-win64-folder\OperationOMSViewer.exe` — папка (запасной вариант, если антивирус блокирует single-file);
+- `dist\OperationOMSViewer-win32\OperationOMSViewer.exe` — x86-сборка (если нужен 32-битный PI SDK COM);
+- `dist\OperationOMSViewer-v3.7.0-*.zip` — архивы для флешки.
 
 Запуск демо-набора прямо из проводника или командной строки:
 
 ```powershell
-OpsVizRework.exe --demo
+OperationOMSViewer.exe --demo
 ```
 
 В демо — 12 синтетических операций (помечены в шапке «ДЕМО-ДАННЫЕ») и встроенный
@@ -146,7 +150,7 @@ OpsVizRework.exe --demo
 
 ### Логи
 
-- **Вкладка «Логи»** — просмотр журналов из папки (по умолчанию `C:\vpiems\Log`: `log`, `log.txt`,
+- **Вкладка «Логи»** — просмотр журналов из папки (по умолчанию `\\pioms\Logs`: `log`, `log.txt`,
   `log.txt.1` … `log.txt.N`). Путь задаётся в поле сверху (можно вручную, «Обзор…» или «Открыть»)
   и запоминается в `settings.json` (`LogsDirectory`).
 - Слева — список файлов (свежие сверху: имя, время изменения, размер, число совпадений после поиска).
@@ -190,11 +194,11 @@ OpsVizRework.exe --demo
 ## CLI
 
 ```text
-OpsVizRework.exe [--demo] [--data-dir <папка>]
-OpsVizRework.exe --selftest <файл.xlsx|--demo> [отчёт.md]
-OpsVizRework.exe --pitest <тег> [отчёт.txt] [сервер PI]
-OpsVizRework.exe --diagnose [отчёт.txt]
-OpsVizRework.exe --version | --help
+OperationOMSViewer.exe [--demo] [--data-dir <папка>]
+OperationOMSViewer.exe --selftest <файл.xlsx|--demo> [отчёт.md]
+OperationOMSViewer.exe --pitest <тег> [отчёт.txt] [сервер PI]
+OperationOMSViewer.exe --diagnose [отчёт.txt]
+OperationOMSViewer.exe --version | --help
 ```
 
 `--selftest --demo` читает демо-набор через демо-PI, строит разборы всех операций и
@@ -244,7 +248,7 @@ powershell -ExecutionPolicy Bypass -File tools\publish.ps1
 Не проверялось вживую (нет доступа к контуру предприятия): подключение к рабочему SQL
 Server и PI Collective, реальные значения/времена архивных записей PI, открытие PDI (не
 переносились). Чтение значения `ArcValue` через vtable проверено на работе (с 2.1.4/2.2.1);
-`RecordedValues` на рабочем PI SDK 1.4.7 вернул `E_NOTIMPL`, поэтому полный архив (3.6.0)
+`RecordedValues` на рабочем PI SDK 1.4.7 вернул `E_NOTIMPL`, поэтому полный архив (3.7.0)
 читается запасным обходом `ArcValue` и временем `PITime` — это проверяется на рабочем ПК;
 при отказе пришлите `%AppData%\OpsVizRework\pi-range-error.txt`. SQL-запрос и COM-обвязка
 `Servers → PIPoints → Data` сохранены из версии 2.2.1; для проверки на работе предусмотрены
@@ -256,5 +260,5 @@ Server и PI Collective, реальные значения/времена арх
 Внутренний инструмент. В репозитории нет паролей/токенов; строка подключения по умолчанию
 использует Windows-авторизацию. Демо-данные и отчёты по ним синтетические. Исходники
 опубликованы в [maximowivan/ops-viz-rework](https://github.com/maximowivan/ops-viz-rework),
-сборки — в релизе [v3.6.0](https://github.com/maximowivan/ops-viz-rework/releases/tag/v3.6.0)
+сборки — в релизе [v3.7.0](https://github.com/maximowivan/ops-viz-rework/releases/tag/v3.7.0)
 (папка `dist\` в git не входит и собрана локально из этого же коммита).

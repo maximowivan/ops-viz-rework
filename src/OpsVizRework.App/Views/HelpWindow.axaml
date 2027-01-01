@@ -1,14 +1,14 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="OpsVizRework.Views.HelpWindow"
-        Title="Справка — OpsViz Rework" Width="780" Height="760" MinWidth="620" MinHeight="500"
+        Title="Справка — OperationOMSViewer" Width="780" Height="760" MinWidth="620" MinHeight="500"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="{StaticResource AppBgBrush}">
   <Border Margin="16" Classes="card" Padding="22">
     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
       <StackPanel Spacing="3">
         <TextBlock Text="Как разобрать заявку" Classes="h1" />
-        <TextBlock Classes="caption" Text="OpsViz Rework — рабочее место для разбора операций перекачки I-OMS и PI System" />
+          <TextBlock Classes="caption" Text="OperationOMSViewer — рабочее место для разбора операций перекачки I-OMS и PI System" />
       </StackPanel>
       <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
         <StackPanel Spacing="14" Margin="0,4,10,4">
@@ -46,7 +46,7 @@
           </StackPanel>
           <StackPanel Spacing="5">
             <TextBlock Text="Логи" Classes="h3" />
-            <TextBlock TextWrapping="Wrap" Classes="muted" Text="Вкладка «Логи» показывает файлы журналов из папки (по умолчанию C:\vpiems\Log: log, log.txt, log.txt.N…). Слева — список файлов (свежие сверху), справа — содержимое выбранного файла построчно, с номерами строк; кодировка определяется автоматически (UTF-8 / Windows-1251). Путь можно изменить в поле «Папка логов» или выбрать кнопкой «Обзор…»; он запоминается. Поиск по содержимому идёт по всем файлам папки: введите UID операции или несколько слов (все должны встретиться в одной строке) и нажмите Enter/«Найти». Результаты показывают файл, строку и фрагмент; клик открывает файл на этой строке и подсвечивает совпадения." />
+            <TextBlock TextWrapping="Wrap" Classes="muted" Text="Вкладка «Логи» показывает файлы журналов из папки (по умолчанию \\pioms\Logs: log, log.txt, log.txt.N…). Слева — список файлов (свежие сверху), справа — содержимое выбранного файла построчно, с номерами строк; кодировка определяется автоматически (UTF-8 / Windows-1251). Путь можно изменить в поле «Папка логов» или выбрать кнопкой «Обзор…»; он запоминается. Поиск по содержимому идёт по всем файлам папки: введите UID операции или несколько слов (все должны встретиться в одной строке) и нажмите Enter/«Найти». Результаты показывают файл, строку и фрагмент; клик открывает файл на этой строке и подсвечивает совпадения." />
           </StackPanel>
           <StackPanel Spacing="5">
             <TextBlock Text="Горячие клавиши" Classes="h3" />
@@ -54,7 +54,7 @@
           </StackPanel>
           <StackPanel Spacing="5">
             <TextBlock Text="Если PI или база не работают" Classes="h3" />
-            <TextBlock TextWrapping="Wrap" Classes="muted" Text="Настройки → «Проверить PI» / «Проверить подключение» / «Диагностика». Для проверки одного тега из командной строки: OpsVizRework.exe --pitest &lt;тег&gt; [отчёт] [сервер]. Без PI приложение продолжает работать: таблицы, классификация и схема доступны, карточка честно показывает «PI не прочитан»." />
+            <TextBlock TextWrapping="Wrap" Classes="muted" Text="Настройки → «Проверить PI» / «Проверить подключение» / «Диагностика». Для проверки одного тега из командной строки: OperationOMSViewer.exe --pitest &lt;тег&gt; [отчёт] [сервер]. Без PI приложение продолжает работать: таблицы, классификация и схема доступны, карточка честно показывает «PI не прочитан»." />
           </StackPanel>
         </StackPanel>
       </ScrollViewer>

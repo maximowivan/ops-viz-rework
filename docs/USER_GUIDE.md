@@ -1,13 +1,13 @@
-# OpsViz Rework — руководство пользователя
+# OperationOMSViewer (ранее OpsViz Rework) — руководство пользователя
 
 ## 1. Запуск
 
-Запустите `OpsVizRework.exe` из `dist\OpsVizRework-win64\` (или из папки/архива).
+Запустите `OperationOMSViewer.exe` из `dist\OperationOMSViewer-win64\` (или из папки/архива).
 Установка и .NET не нужны. Первый запуск без сохранённого файла открывает пустую вкладку «Операции»
 с кнопками «Из базы», «Открыть файл», «Демо-набор».
 
 Чтобы посмотреть возможности без рабочего контура, нажмите **«Демо-набор»** или запустите
-`OpsVizRework.exe --demo`. В шапке появится янтарный бейдж **«ДЕМО-ДАННЫЕ»** — это
+`OperationOMSViewer.exe --demo`. В шапке появится янтарный бейдж **«ДЕМО-ДАННЫЕ»** — это
 синтетические операции и смоделированный PI, не данные предприятия.
 
 ## 2. Загрузка операций за выбранный период
@@ -26,7 +26,7 @@
 
 Если загрузка не удалась, появится окно с подробной ошибкой и кнопкой «Копировать текст»;
 прежние данные остаются на экране. Для диагностики: шестерёнка → «Диагностика…» или
-`OpsVizRework.exe --diagnose`.
+`OperationOMSViewer.exe --diagnose`.
 
 ## 3. С чего начать: «Операции»
 
@@ -280,7 +280,7 @@
 
 ## 8. Логи: просмотр файлов и поиск по содержимому
 
-- Вкладка **«Логи»** показывает файлы журналов из папки (по умолчанию `C:\vpiems\Log`:
+- Вкладка **«Логи»** показывает файлы журналов из папки (по умолчанию `\\pioms\Logs`:
   `log`, `log.txt`, `log.txt.1` … `log.txt.N`). Путь в поле «Папка логов» можно изменить вручную
   (Enter), выбрать кнопкой «Обзор…» или применить «Открыть»; выбранная папка запоминается.
 - Слева — список файлов, сначала самые свежие: имя, дата изменения, размер; после поиска у файлов
@@ -307,11 +307,11 @@
 Диагностика из командной строки:
 
 ```powershell
-OpsVizRework.exe --diagnose
-OpsVizRework.exe --pitest 252:M_R65:O
-OpsVizRework.exe --pitest DEMO:1140:M_R5:L C:\temp\pitest.txt 10.1.1.30
-OpsVizRework.exe --selftest --demo C:\temp\demo.md
-OpsVizRework.exe --selftest "C:\выгрузка.xlsx" C:\temp\file.md
+OperationOMSViewer.exe --diagnose
+OperationOMSViewer.exe --pitest 252:M_R65:O
+OperationOMSViewer.exe --pitest DEMO:1140:M_R5:L C:\temp\pitest.txt 10.1.1.30
+OperationOMSViewer.exe --selftest --demo C:\temp\demo.md
+OperationOMSViewer.exe --selftest "C:\выгрузка.xlsx" C:\temp\file.md
 ```
 
 `--pitest` пишет отчёт (значение, время архива, результаты AF SDK и PI SDK COM с ошибками)

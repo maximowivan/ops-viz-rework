@@ -143,7 +143,7 @@ public partial class MainWindow : Window
                 : _vm.IsFile
                     ? Avalonia.Media.Brush.Parse("#7FB7FF")
                     : Avalonia.Media.Brush.Parse("#7A8B99");
-        Title = _vm.IsDemo ? "OpsViz Rework — демо-набор" : "OpsViz Rework — разбор операций";
+        Title = _vm.IsDemo ? "OperationOMSViewer — демо-набор" : "OperationOMSViewer — разбор операций";
     }
 
     private void OnGlobalKeyDown(object? sender, KeyEventArgs e)

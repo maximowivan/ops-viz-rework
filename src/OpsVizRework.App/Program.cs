@@ -22,7 +22,7 @@ internal static class Program
         var dataDir = TakeOptionValue(raw, "--data-dir");
         if (!string.IsNullOrWhiteSpace(dataDir)) AppPaths.SetDataDirectory(dataDir);
 
-        // Флаг --demo может стоять в любом месте: OpsVizRework.exe --demo --selftest [отчёт]
+        // Флаг --demo может стоять в любом месте: OperationOMSViewer.exe --demo --selftest [отчёт]
         // должен работать так же, как --selftest --demo [отчёт].
         var demoFlag = raw.RemoveAll(a => a.Equals("--demo", StringComparison.OrdinalIgnoreCase)) > 0;
 
@@ -49,7 +49,7 @@ internal static class Program
                     Cli.PrintUsage();
                     return 0;
                 case "--version":
-                    Console.WriteLine("OpsViz Rework " + (typeof(Program).Assembly.GetName().Version?.ToString() ?? "?"));
+                Console.WriteLine("OperationOMSViewer " + (typeof(Program).Assembly.GetName().Version?.ToString() ?? "?"));
                     return 0;
             }
         }

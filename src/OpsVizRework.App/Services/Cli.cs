@@ -35,16 +35,16 @@ public static class Cli
 
     public static string Usage() => string.Join(Environment.NewLine, new[]
     {
-        "OpsViz Rework — разбор операций перекачки I-OMS + PI System",
+            "OperationOMSViewer — разбор операций перекачки I-OMS + PI System",
         "",
         "Запуск окна:",
-        "  OpsVizRework.exe [--demo] [--data-dir <папка>]",
+            "  OperationOMSViewer.exe [--demo] [--data-dir <папка>]",
         "",
         "Команды без окна:",
-        "  OpsVizRework.exe --selftest <файл.xlsx|--demo> [отчёт.md]",
-        "  OpsVizRework.exe --pitest <тег> [отчёт.txt] [сервер PI]",
-        "  OpsVizRework.exe --diagnose [отчёт.txt]",
-        "  OpsVizRework.exe --version | --help",
+            "  OperationOMSViewer.exe --selftest <файл.xlsx|--demo> [отчёт.md]",
+            "  OperationOMSViewer.exe --pitest <тег> [отчёт.txt] [сервер PI]",
+            "  OperationOMSViewer.exe --diagnose [отчёт.txt]",
+            "  OperationOMSViewer.exe --version | --help",
         "",
         "Настройки и журналы: %AppData%\\OpsVizRework (или --data-dir)."
     });
@@ -163,7 +163,7 @@ public static class Cli
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             File.WriteAllText(reportPath, sb.ToString(), new UTF8Encoding(false));
 
-            Console.WriteLine($"OpsViz Rework selftest: {snapshot.SourceTitle}");
+        Console.WriteLine($"OperationOMSViewer selftest: {snapshot.SourceTitle}");
             Console.WriteLine($"Операций: {all.Count}; объектов: {all.SelectMany(o => new[] { o.SourceName, o.ReceiverName }).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase).Count()}");
             Console.WriteLine($"Нулевая/отсутствующая масса: {diagnoses.Count(d => d.Assessment.HasZeroMass || d.Assessment.HasMissingMass)}; расхождение выше допуска: {diagnoses.Count(d => d.HasImbalance)}; ручной ввод: {diagnoses.Count(d => d.HasManualInput)}; не закрыты: {diagnoses.Count(d => d.IsOpen)}");
             Console.WriteLine($"PI: {providerName ?? "не использовался"}");

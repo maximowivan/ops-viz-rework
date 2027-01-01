@@ -180,7 +180,8 @@ public partial class TrendsPage : UserControl
         TableCard.IsVisible = true;
         ChartBody.IsVisible = !_chartCollapsed;
         TableBody.IsVisible = !_tableCollapsed;
-        LegendPanel.IsVisible = true;
+        // В свёрнутом виде вместо легенды показываем заголовок «График» — иначе они накладываются.
+        LegendPanel.IsVisible = !_chartCollapsed;
         ChartCollapsedLabel.IsVisible = _chartCollapsed;
         ChartCollapseButton.IsVisible = true;
         TableCollapseButton.IsVisible = true;

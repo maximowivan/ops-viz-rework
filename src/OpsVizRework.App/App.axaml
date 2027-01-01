@@ -5,8 +5,8 @@
   <Application.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
-        <ResourceInclude Source="avares://OpsVizRework/Styles/Theme.axaml" />
-        <ResourceInclude Source="avares://OpsVizRework/Styles/Icons.axaml" />
+    <ResourceInclude Source="avares://OperationOMSViewer/Styles/Theme.axaml" />
+    <ResourceInclude Source="avares://OperationOMSViewer/Styles/Icons.axaml" />
       </ResourceDictionary.MergedDictionaries>
       <!-- Акцент Fluent-темы -->
       <Color x:Key="SystemAccentColor">#0B8A8F</Color>
@@ -22,7 +22,6 @@
   <Application.Styles>
     <FluentTheme />
     <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
-    <StyleInclude Source="avares://OpsVizRework/Styles/Controls.axaml" />
+    <StyleInclude Source="avares://OperationOMSViewer/Styles/Controls.axaml" />
   </Application.Styles>
 </Application>
-

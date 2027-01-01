@@ -14,7 +14,7 @@ public static class AppDiagnostics
         var sb = new StringBuilder();
         var settings = AppSettings.Load();
         var server = string.IsNullOrWhiteSpace(piServerOverride) ? settings.PiServer : piServerOverride.Trim();
-        sb.AppendLine("OpsViz Rework — диагностика");
+        sb.AppendLine("OperationOMSViewer — диагностика");
         sb.AppendLine("Дата: " + DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss"));
         sb.AppendLine("Версия: " + (Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "?"));
         sb.AppendLine("ОС: " + Environment.OSVersion);

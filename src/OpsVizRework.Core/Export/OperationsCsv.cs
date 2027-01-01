@@ -109,7 +109,7 @@ public static class OperationsCsv
         if (missing.Count > 0)
             throw new InvalidDataException(
                 $"В CSV не найдены обязательные колонки: {string.Join(", ", missing)}. " +
-                "Ожидается файл, выгруженный OpsViz Rework (разделитель «;», первая строка — заголовки).");
+            "Ожидается файл, выгруженный OperationOMSViewer (разделитель «;», первая строка — заголовки).");
 
         for (var r = headerIndex + 1; r < rows.Count; r++)
         {

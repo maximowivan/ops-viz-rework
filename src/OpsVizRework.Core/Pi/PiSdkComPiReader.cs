@@ -47,7 +47,7 @@ internal sealed class PiSdkComPiReader : IPiPointReader
             if (type is null)
             {
                 reason = "PI SDK COM (PISDK.PISDK) не зарегистрирован"
-                         + (Environment.Is64BitProcess ? " (возможно, он только 32-битный — тогда нужна x86-сборка OpsVizRework)" : "");
+                         + (Environment.Is64BitProcess ? " (возможно, он только 32-битный — тогда нужна x86-сборка OperationOMSViewer)" : "");
                 return null;
             }
 

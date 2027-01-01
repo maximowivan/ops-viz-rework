@@ -50,7 +50,7 @@
         <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
           <TextBlock Text="ПАПКА ЛОГОВ" Classes="eyebrow" VerticalAlignment="Center" />
           <TextBox x:Name="PathBox" Grid.Column="1" MinHeight="32" VerticalAlignment="Center" Padding="9,6"
-                   Watermark="C:\vpiems\Log" KeyDown="PathBox_KeyDown"
+                   Watermark="\\pioms\Logs" KeyDown="PathBox_KeyDown"
                    ToolTip.Tip="Папка с файлами журналов; можно изменить и нажать Enter или «Открыть»" />
           <Button Grid.Column="2" Classes="toolbar" Click="Browse_Click" Content="Обзор…" Padding="10,5" VerticalAlignment="Center"
                   ToolTip.Tip="Выбрать папку с логами" />
