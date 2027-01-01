@@ -52,7 +52,7 @@
           <StackPanel Spacing="10">
             <TextBlock Text="Подключение к I-OMS" Classes="h3" />
             <TextBlock Classes="caption" TextWrapping="Wrap"
-                       Text="Строка подключения SQL Server (Windows-авторизация). Файл sql.txt в папке данных, если существует, перекрывает это поле. Пароль, если он есть в строке, не выводится в диагностику и не журналируется." />
+                       Text="Строка подключения SQL Server (Windows-авторизация). Файл sql.txt рядом с exe (или в папке данных), если существует, перекрывает это поле — положите один файл рядом с программой, и подключение будет одинаковым у всех пользователей. Пароль, если он есть в строке, не выводится в диагностику и не журналируется." />
             <TextBox x:Name="ConnectionBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11.5" />
             <StackPanel Orientation="Horizontal" Spacing="8">
               <Button x:Name="TestDbButton" Classes="toolbar" Content="Проверить подключение" Click="TestDb_Click" />

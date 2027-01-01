@@ -37,9 +37,13 @@ public static class AppDiagnostics
         sb.AppendLine("I-OMS / SQL:");
         try
         {
-            var cs = settings.ResolveConnectionString();
+            var cs = settings.ResolveConnectionString(out var csSource);
             sb.AppendLine("  Строка подключения: " + DescribeConnection(cs));
-            sb.AppendLine("  sql.txt: " + (File.Exists(Path.Combine(AppPaths.DataDirectory, "sql.txt")) ? "есть (перекрывает настройки)" : "нет"));
+            sb.AppendLine("  Источник строки подключения: " + csSource);
+            var programSql = Path.Combine(AppPaths.ProgramDirectory, "sql.txt");
+            var dataSql = Path.Combine(AppPaths.DataDirectory, "sql.txt");
+            sb.AppendLine("  sql.txt рядом с exe: " + (File.Exists(programSql) ? "есть (приоритет)" : "нет") + " — " + programSql);
+            sb.AppendLine("  sql.txt в папке данных: " + (File.Exists(dataSql) ? "есть (запасной)" : "нет") + " — " + dataSql);
             // Диагностика не должна висеть минуту в закрытом контуре: ограничиваем
             // время установления соединения и проверяем оба провайдера параллельно.
             // Сохранённая строка подключения при этом не меняется.

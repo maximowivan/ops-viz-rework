@@ -95,7 +95,9 @@ public partial class SettingsWindow : Window
         DbStatusText.Text = "Проверяю…";
         try
         {
-            var raw = (ConnectionBox.Text ?? "").Trim();
+            var effective = _vm.Settings.ResolveConnectionString(out var source);
+            var fromSqlFile = source.StartsWith("sql.txt", StringComparison.Ordinal);
+            var raw = fromSqlFile ? effective : (ConnectionBox.Text ?? "").Trim();
             if (raw.Length == 0) raw = SqlTransferLoader.DefaultConnectionString;
             var normalized = SqlTransferLoader.NormalizeConnectionString(raw);
             var result = await Task.Run(() =>
@@ -130,7 +132,7 @@ public partial class SettingsWindow : Window
                 }
                 return (ok, sb.ToString());
             });
-            DbStatusText.Text = result.Item2;
+            DbStatusText.Text = result.Item2 + (fromSqlFile ? " · используется " + source : "");
             DbStatusText.Foreground = result.ok
                 ? new Avalonia.Media.SolidColorBrush(Palette.Success)
                 : new Avalonia.Media.SolidColorBrush(Palette.Danger);
@@ -204,4 +206,3 @@ public partial class SettingsWindow : Window
         ErrorText.IsVisible = true;
     }
 }
-

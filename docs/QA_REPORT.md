@@ -569,3 +569,15 @@ PIValue: тип System.__ComObject
 - Настройка `AppSettings.LogsSearchFileLimit` (default 1, clamp 1…100000; `MainViewModel.LogsSearchFileLimit`/`SetLogsSearchFileLimit`, сохраняется в `settings.json`).
 - `LogsPage`: в строке поиска поле `NumericUpDown` **«Файлов:»** (1…100000, шаг 1, по умолчанию из настроек; `ValueChanged` сохраняет в настройки). Поиск (`RunSearchAsync`) берёт `_files.Take(limit)` — N самых свежих файлов по времени изменения — и передаёт их в `LogFiles.Search`; прогресс/сводка/статус показывают «проверено файлов: X из {всего} (последние N)»; бейджи совпадений очищаются у всех и выставляются только проверенным; `ClearSearchState` возвращает подсказку с упоминанием поля «Файлов:»; при смене папки/очистке лимит не сбрасывается. Если N ≥ числа файлов — проверяются все. Оценка: при 3665 файлах и N=1 поиск читает один свежий `log` вместо всех.
 - Тесты ядра: 359/359 (изменения в UI/настройках; `LogFiles.Search` уже принимает произвольный список файлов и покрыт тестами). Release — 0/0; `OperationOMSViewer.exe --version` → 3.8.0.0, `--selftest --demo`, демо-запуск — без `crash.log`. Интерактивная проверка поля «Файлов:» и поиска на сетевой шаре `\\pioms\Log` — на рабочем ПК.
+
+## 32. Версия 3.9.0 — `sql.txt` рядом с exe (приоритетный источник строки подключения)
+
+**Вход (Telegram, 02.01.2027 03:08).** «и еще, незя держать txt файл sql подключения не в appdata, а прямо в папке программы рядом с exe? просто меня парит каждому пользователю потом настраивать подключение к бд отдельно, а так взял вставил и работает у всех».
+
+**Изменения.**
+- `AppPaths.ProgramDirectory`: папка exe (`Environment.ProcessPath`; если процесс запущен через `dotnet`/тесты — `AppContext.BaseDirectory`).
+- `AppSettings.ResolveConnectionString`: цепочка **`sql.txt` рядом с exe → `sql.txt` в папке данных → `ConnectionString` из настроек → `DefaultConnectionString`**. Добавлены перегрузки `ResolveConnectionString(out string source)` и `ResolveConnectionString(string? programDirectory, string? dataDirectory, out string source)`; пустой/пробельный `sql.txt` игнорируется; нормализация прежняя (`SqlTransferLoader.NormalizeConnectionString`).
+- `AppDiagnostics`: строка «Источник строки подключения», наличие `sql.txt` рядом с exe и в папке данных (с путями).
+- `SettingsWindow`: подсказка обновлена; «Проверить подключение» при наличии `sql.txt` (рядом с exe или в папке данных) проверяет именно его и показывает источник; иначе — прежнее поведение с полем ввода. `MainViewModel` — текст ошибки БД подсказывает про `sql.txt` рядом с exe.
+- README/USER_GUIDE/CHANGELOG/release notes обновлены; сам `sql.txt` в репозиторий/релиз не входит (содержит настройки контура, возможно с паролем).
+- Тесты: **364/364** (+5 `SqlFilePriorityTests`: приоритет файла рядом с exe над папкой данных и настройками; запасной файл в папке данных; настройки без файлов; default; пустой файл игнорируется). Release App — 0/0; `--version`/`--selftest --demo`, демо-запуск — без `crash.log`. Проверка старта с реальным `sql.txt` рядом с exe и подключения к SQL — на рабочем ПК (в среде разработки `sql.txt` рядом с exe нет; логика покрыта юнит-тестами с временными каталогами).

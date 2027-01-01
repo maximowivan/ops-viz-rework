@@ -9,6 +9,33 @@ public static class AppPaths
 {
     private static string? _override;
 
+    /// <summary>
+    /// Папка, где лежит исполняемый файл (рядом с exe). Для single-file self-contained —
+    /// каталог <c>OperationOMSViewer.exe</c>; если процесс запущен через <c>dotnet</c>
+    /// (dotnet run/тесты) — <see cref="AppContext.BaseDirectory"/>.
+    /// </summary>
+    public static string ProgramDirectory
+    {
+        get
+        {
+            try
+            {
+                var processPath = Environment.ProcessPath;
+                if (!string.IsNullOrWhiteSpace(processPath))
+                {
+                    var name = Path.GetFileNameWithoutExtension(processPath);
+                    if (!string.Equals(name, "dotnet", StringComparison.OrdinalIgnoreCase))
+                        return Path.GetDirectoryName(processPath) ?? AppContext.BaseDirectory;
+                }
+            }
+            catch
+            {
+                // ниже — AppContext.BaseDirectory
+            }
+            return AppContext.BaseDirectory;
+        }
+    }
+
     public static string DataDirectory
     {
         get
@@ -28,4 +55,3 @@ public static class AppPaths
         _override = string.IsNullOrWhiteSpace(path) ? null : Path.GetFullPath(path);
     }
 }
-

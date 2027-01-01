@@ -251,7 +251,7 @@ public sealed partial class MainViewModel : ObservableObject
             StatusText = "Не удалось подключиться к базе — подробности в окне ошибки.";
             AppLog.Error("DB load failed", ex);
             ErrorOccurred?.Invoke("Ошибка подключения к базе", ex.Message + Environment.NewLine + Environment.NewLine +
-                "Проверьте строку подключения в «Настройках» или файл sql.txt в папке данных. Диагностика: меню «Настройки» → «Диагностика».");
+                "Проверьте строку подключения в «Настройках» или файл sql.txt рядом с exe (или в папке данных). Диагностика: меню «Настройки» → «Диагностика».");
         }
         catch (Exception ex)
         {

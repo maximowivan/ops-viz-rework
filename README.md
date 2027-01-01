@@ -9,7 +9,7 @@
 «выбранный период → проблемные операции → разбор операции с доказательствами → тренд → отчёт».
 
 Репозиторий: [maximowivan/ops-viz-rework](https://github.com/maximowivan/ops-viz-rework).
-Релиз: [v3.8.0](https://github.com/maximowivan/ops-viz-rework/releases/tag/v3.8.0)
+Релиз: [v3.9.0](https://github.com/maximowivan/ops-viz-rework/releases/tag/v3.9.0)
 (portable-сборки приложены к релизу; локальная рабочая копия — `A:\opsviz_rework`).
 Оригинал `A:\opsviz2` не изменялся; полная копия исходного состояния —
 `A:\opsviz2_legacy_copy`. См. [ANALYSIS.md](docs/ANALYSIS.md) и [PLAN.md](docs/PLAN.md).
@@ -21,7 +21,7 @@
 - `dist\OperationOMSViewer-win64\OperationOMSViewer.exe` — один файл, self-contained win-x64;
 - `dist\OperationOMSViewer-win64-folder\OperationOMSViewer.exe` — папка (запасной вариант, если антивирус блокирует single-file);
 - `dist\OperationOMSViewer-win32\OperationOMSViewer.exe` — x86-сборка (если нужен 32-битный PI SDK COM);
-- `dist\OperationOMSViewer-v3.8.0-*.zip` — архивы для флешки.
+- `dist\OperationOMSViewer-v3.9.0-*.zip` — архивы для флешки.
 
 Запуск демо-набора прямо из проводника или командной строки:
 
@@ -214,7 +214,10 @@ OperationOMSViewer.exe --version | --help
 
 - `settings.json` — допуск, устаревание, сервер PI, строка подключения, последний файл,
   скрытые объекты схемы, вид схемы;
-- `sql.txt` — если есть, перекрывает строку подключения из настроек (как в старой версии);
+- `sql.txt` **рядом с exe** (`OperationOMSViewer.exe`) — приоритетный источник строки подключения:
+  один файл кладётся в папку программы и работает у всех пользователей без настройки; если рядом
+  с exe его нет, берётся `sql.txt` из папки данных (запасной вариант), затем строка из настроек,
+  затем строка по умолчанию. Формат — обычная строка подключения SQL Server (Windows-авторизация);
 - `app.log`, `crash.log`, `startup.log`, `diagnose.txt`, `pitest.txt`.
 
 Строка подключения по умолчанию — `Data Source=PISQL3;Initial Catalog=iomsdb;Integrated Security=SSPI;Encrypt=False;TrustServerCertificate=True`.
@@ -243,14 +246,14 @@ powershell -ExecutionPolicy Bypass -File tools\publish.ps1
 
 ## Что проверено, а что — нет
 
-Проверено локально: сборка и тесты (359/359); запуск exe с `--demo`; скриншоты и UI-сценарии
+Проверено локально: сборка и тесты (364/364); запуск exe с `--demo`; скриншоты и UI-сценарии
 (операции, инспектор, тренд, схема, настройки); `--selftest --demo`, `--selftest`
 на Excel-фикстурах, `--diagnose`, `--pitest` без PI; сохранность оригинала.
 
 Не проверялось вживую (нет доступа к контуру предприятия): подключение к рабочему SQL
 Server и PI Collective, реальные значения/времена архивных записей PI, открытие PDI (не
 переносились). Чтение значения `ArcValue` через vtable проверено на работе (с 2.1.4/2.2.1);
-`RecordedValues` на рабочем PI SDK 1.4.7 вернул `E_NOTIMPL`, поэтому полный архив (3.8.0)
+`RecordedValues` на рабочем PI SDK 1.4.7 вернул `E_NOTIMPL`, поэтому полный архив (3.9.0)
 читается запасным обходом `ArcValue` и временем `PITime` — это проверяется на рабочем ПК;
 при отказе пришлите `%AppData%\OpsVizRework\pi-range-error.txt`. SQL-запрос и COM-обвязка
 `Servers → PIPoints → Data` сохранены из версии 2.2.1; для проверки на работе предусмотрены
@@ -262,5 +265,5 @@ Server и PI Collective, реальные значения/времена арх
 Внутренний инструмент. В репозитории нет паролей/токенов; строка подключения по умолчанию
 использует Windows-авторизацию. Демо-данные и отчёты по ним синтетические. Исходники
 опубликованы в [maximowivan/ops-viz-rework](https://github.com/maximowivan/ops-viz-rework),
-сборки — в релизе [v3.8.0](https://github.com/maximowivan/ops-viz-rework/releases/tag/v3.8.0)
+сборки — в релизе [v3.9.0](https://github.com/maximowivan/ops-viz-rework/releases/tag/v3.9.0)
 (папка `dist\` в git не входит и собрана локально из этого же коммита).

@@ -106,28 +106,54 @@ public sealed class AppSettings
     }
 
     /// <summary>
-    /// Итоговая строка подключения: sql.txt в папке данных → сохранённая строка →
-    /// проверенная по умолчанию.
+    /// Итоговая строка подключения: <c>sql.txt</c> рядом с exe (общий для всех пользователей,
+    /// приоритет) → <c>sql.txt</c> в папке данных (запасной вариант для совместимости) →
+    /// сохранённая строка из настроек → проверенная по умолчанию.
     /// </summary>
-    public string ResolveConnectionString()
+    public string ResolveConnectionString() =>
+        ResolveConnectionString(AppPaths.ProgramDirectory, DataDirectory, out _);
+
+    /// <summary>То же с указанием источника строки подключения (для диагностики/настроек).</summary>
+    public string ResolveConnectionString(out string source) =>
+        ResolveConnectionString(AppPaths.ProgramDirectory, DataDirectory, out source);
+
+    /// <summary>
+    /// Явные каталоги для поиска <c>sql.txt</c> (для тестов и диагностики):
+    /// сначала <paramref name="programDirectory"/> (рядом с exe), затем <paramref name="dataDirectory"/>.
+    /// </summary>
+    public string ResolveConnectionString(string? programDirectory, string? dataDirectory, out string source)
     {
-        var overridePath = Path.Combine(DataDirectory, "sql.txt");
-        try
+        source = "";
+        var dirs = new (string? Dir, string Label)[]
         {
-            if (File.Exists(overridePath))
+            (programDirectory, "sql.txt рядом с exe"),
+            (dataDirectory, "sql.txt в папке данных")
+        };
+        foreach (var (dir, label) in dirs)
+        {
+            if (string.IsNullOrWhiteSpace(dir)) continue;
+            try
             {
-                var text = File.ReadAllText(overridePath).Trim();
-                if (text.Length > 0)
-                    return SqlTransferLoader.NormalizeConnectionString(text);
+                var path = Path.Combine(dir, "sql.txt");
+                if (!File.Exists(path)) continue;
+                var text = File.ReadAllText(path).Trim();
+                if (text.Length == 0) continue;
+                source = $"{label}: {path}";
+                return SqlTransferLoader.NormalizeConnectionString(text);
+            }
+            catch
+            {
+                // нет доступа к файлу — пробуем следующий вариант цепочки
             }
         }
-        catch
+
+        if (!string.IsNullOrWhiteSpace(ConnectionString))
         {
-            // нет доступа к sql.txt — идём дальше по цепочке
+            source = "строка из настроек приложения";
+            return SqlTransferLoader.NormalizeConnectionString(ConnectionString);
         }
 
-        return string.IsNullOrWhiteSpace(ConnectionString)
-            ? SqlTransferLoader.DefaultConnectionString
-            : SqlTransferLoader.NormalizeConnectionString(ConnectionString);
+        source = "строка по умолчанию";
+        return SqlTransferLoader.DefaultConnectionString;
     }
 }
