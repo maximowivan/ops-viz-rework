@@ -108,11 +108,15 @@ OpsVizRework.Core
   DateTime/строки PI Time, boundary 3→1→0→2, `""`, `0`, `null`); перебор IDispatch — запасной.
   `PIValues` перечисляется через vtable `_PIValues` (0 `get_Count`, 1 `get_Item(Int32)`,
   1-based с запасным 0-based), затем IEnumerable/reflection/IDispatch.
+  Если `RecordedValues` не сработал (на рабочем PI SDK 1.4.7 — `E_NOTIMPL`), `ReadRange` читает
+  архив запасным обратным обходом `ArcValue` (`PiArcValueWalk`): от `to` к `from` по фактическим
+  временам `TimeStamp`, шаг на 1 мс назад, лимит 5000 записей на тег; ошибка обеих попыток —
+  в `PiSeries.Error`.
   `Value` читается через `InvokeMember("Value")`; `ArchiveTime` — `TimeStamp`, затем `Timestamp`;
-  `PITime` разворачивается в дату через `LocalDate`/`UTCSeconds` (`PiDiagnostics.TryReadPiTime`),
-  если свойства нет — `null` (не подменяется запрошенным временем). При отказе чтения архива
-  диагностика пишется в `%AppData%\OpsVizRework\pi-range-error.txt`; значение и время доступны
-  в `--pitest`.
+  `PITime` разворачивается в дату через `LocalDate`/`UTCSeconds`/`UTCFileTime`
+  (`PiDiagnostics.TryReadPiTime`), если свойства нет — `null` (не подменяется запрошенным
+  временем). При отказе чтения архива диагностика пишется в
+  `%AppData%\OpsVizRework\pi-range-error.txt`; значение и время доступны в `--pitest`.
 - `AfSdkPiReader`: загрузка `OSIsoft.AFSDK.dll` из GAC/PIPC, `RecordedValue(moment, AtOrBefore)`,
   значение и `Timestamp`; на рабочей машине ожидаемо недоступен в .NET 8 → откат на COM.
 - `PiTrend.Read`: равномерная сетка `pointsPerTag` (по умолчанию 120, включая концы),

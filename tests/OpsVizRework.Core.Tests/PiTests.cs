@@ -308,6 +308,7 @@ public class PiTests
     {
         public object? LocalDate { get; set; }
         public object? UTCSeconds { get; set; }
+        public object? UTCFileTime { get; set; }
     }
 
     private sealed class ThrowingTimeStampValue
@@ -415,6 +416,11 @@ public class PiTests
             new FakePiValue { TimeStamp = new FakePiTime { UTCSeconds = utcSeconds } }, "TimeStamp", "Timestamp"));
         Assert.Equal(expectedFromUnix, PiDiagnostics.ReadArchiveTime(
             new FakePiValue { TimeStamp = new FakePiTime { LocalDate = null, UTCSeconds = (double)utcSeconds } }, "TimeStamp", "Timestamp"));
+
+        // UTCSeconds недоступен → UTCFileTime (Windows FILETIME).
+        var fileTime = DateTimeOffset.FromUnixTimeSeconds(utcSeconds).UtcDateTime.ToFileTimeUtc();
+        Assert.Equal(expectedFromUnix, PiDiagnostics.ReadArchiveTime(
+            new FakePiValue { TimeStamp = new FakePiTime { LocalDate = null, UTCSeconds = null, UTCFileTime = fileTime } }, "TimeStamp", "Timestamp"));
 
         // В PITime ничего не читается → null, работает запасное свойство Timestamp.
         Assert.Null(PiDiagnostics.ReadArchiveTime(new FakePiValue { TimeStamp = new FakePiTime() }, "TimeStamp", "Timestamp"));

@@ -5,7 +5,7 @@
 «выбранный период → проблемные операции → разбор операции с доказательствами → тренд → отчёт».
 
 Репозиторий: [maximowivan/ops-viz-rework](https://github.com/maximowivan/ops-viz-rework).
-Релиз: [v3.4.3](https://github.com/maximowivan/ops-viz-rework/releases/tag/v3.4.3)
+Релиз: [v3.4.4](https://github.com/maximowivan/ops-viz-rework/releases/tag/v3.4.4)
 (portable-сборки приложены к релизу; локальная рабочая копия — `A:\opsviz_rework`).
 Оригинал `A:\opsviz2` не изменялся; полная копия исходного состояния —
 `A:\opsviz2_legacy_copy`. См. [ANALYSIS.md](docs/ANALYSIS.md) и [PLAN.md](docs/PLAN.md).
@@ -17,7 +17,7 @@
 - `dist\OpsVizRework-win64\OpsVizRework.exe` — один файл, self-contained win-x64;
 - `dist\OpsVizRework-win64-folder\OpsVizRework.exe` — папка (запасной вариант, если антивирус блокирует single-file);
 - `dist\OpsVizRework-win32\OpsVizRework.exe` — x86-сборка (если нужен 32-битный PI SDK COM);
-- `dist\OpsVizRework-v3.4.3-*.zip` — архивы для флешки.
+- `dist\OpsVizRework-v3.4.4-*.zip` — архивы для флешки.
 
 Запуск демо-набора прямо из проводника или командной строки:
 
@@ -141,11 +141,14 @@ OpsVizRework.exe --demo
   через раннее связывание vtable `_PIData` (IID из Interop.PISDK) + запасной IDispatch;
   AF SDK — первым, с мягким откатом (на рабочей машине старая .NET Framework сборка AF SDK
   в .NET 8 не работает, основной путь — COM).
-- **Полный архив** читается через `PIData.RecordedValues` тем же ранним связыванием (vtable,
+- **Полный архив**: основной путь — `PIData.RecordedValues` тем же ранним связыванием (vtable,
   слот 17): `DateTime` или строки PI Time, boundary `btAuto`, фильтр `""`; коллекция `PIValues`
-  перечисляется через vtable `_PIValues`. Перебор через IDispatch оставлен запасным:
-  на рабочем PI SDK он даёт `DISP_E_TYPEMISMATCH` на все варианты (как раньше `ArcValue`).
-  Если не вышло — подробности в `%AppData%\OpsVizRework\pi-range-error.txt`.
+  перечисляется через vtable `_PIValues`. Перебор через IDispatch оставлен запасным (на рабочем
+  PI SDK он даёт `DISP_E_TYPEMISMATCH`). На рабочем PI SDK 1.4.7 `RecordedValues` вернул
+  `E_NOTIMPL`, поэтому при отказе включается **запасной пошаговый обход `ArcValue`** —
+  проверенный на работе путь: от конца периода назад по фактическим временам архивных записей
+  (до 5000 записей на тег). Если не вышло и это — подробности в
+  `%AppData%\OpsVizRework\pi-range-error.txt`.
 - Значения и записи архива читаются с фактическим временем архивной записи
   (`PIValue.TimeStamp` — объект `PITime`: `LocalDate`/`UTCSeconds`); устаревшие значения
   помечаются.
@@ -210,23 +213,24 @@ powershell -ExecutionPolicy Bypass -File tools\publish.ps1
 
 ## Что проверено, а что — нет
 
-Проверено локально: сборка и тесты (342/342); запуск exe с `--demo`; скриншоты и UI-сценарии
+Проверено локально: сборка и тесты (348/348); запуск exe с `--demo`; скриншоты и UI-сценарии
 (операции, инспектор, тренд, схема, настройки); `--selftest --demo`, `--selftest`
 на Excel-фикстурах, `--diagnose`, `--pitest` без PI; сохранность оригинала.
 
 Не проверялось вживую (нет доступа к контуру предприятия): подключение к рабочему SQL
 Server и PI Collective, реальные значения/времена архивных записей PI, открытие PDI (не
 переносились). Чтение значения `ArcValue` через vtable проверено на работе (с 2.1.4/2.2.1);
-чтение полного архива `RecordedValues` через vtable и времени `PITime` (3.4.3) проверяются
-на рабочем ПК — при отказе пришлите `%AppData%\OpsVizRework\pi-range-error.txt`. SQL-запрос
-и COM-обвязка `Servers → PIPoints → Data` сохранены из версии 2.2.1; для проверки на работе
-предусмотрены `--pitest`, `--diagnose`, кнопки «Проверить PI» / «Проверить подключение»
-в настройках. Подробности — [docs/QA_REPORT.md](docs/QA_REPORT.md).
+`RecordedValues` на рабочем PI SDK 1.4.7 вернул `E_NOTIMPL`, поэтому полный архив (3.4.4)
+читается запасным обходом `ArcValue` и временем `PITime` — это проверяется на рабочем ПК;
+при отказе пришлите `%AppData%\OpsVizRework\pi-range-error.txt`. SQL-запрос и COM-обвязка
+`Servers → PIPoints → Data` сохранены из версии 2.2.1; для проверки на работе предусмотрены
+`--pitest`, `--diagnose`, кнопки «Проверить PI» / «Проверить подключение» в настройках.
+Подробности — [docs/QA_REPORT.md](docs/QA_REPORT.md).
 
 ## Лицензия и приватность
 
 Внутренний инструмент. В репозитории нет паролей/токенов; строка подключения по умолчанию
 использует Windows-авторизацию. Демо-данные и отчёты по ним синтетические. Исходники
 опубликованы в [maximowivan/ops-viz-rework](https://github.com/maximowivan/ops-viz-rework),
-сборки — в релизе [v3.4.3](https://github.com/maximowivan/ops-viz-rework/releases/tag/v3.4.3)
+сборки — в релизе [v3.4.4](https://github.com/maximowivan/ops-viz-rework/releases/tag/v3.4.4)
 (папка `dist\` в git не входит и собрана локально из этого же коммита).

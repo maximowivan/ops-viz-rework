@@ -318,31 +318,19 @@ internal sealed class PiSdkComPiReader : IPiPointReader
     {
         try
         {
-            object data = ResolveData(tag);
+            return ReadCoreFromData(ResolveData(tag), moment);
+        }
+        catch (Exception ex) when (ex is not PiException)
+        {
+            throw new PiException("PI SDK COM: " + PiDiagnostics.Flatten(ex), ex);
+        }
+    }
 
-            object? value = null;
-            string? vtableError = null;
-            try
-            {
-                value = ((IPIDataVtable)data).ArcValue(moment, _retrievalType, null);
-            }
-            catch (Exception ex)
-            {
-                vtableError = PiDiagnostics.Flatten(ex);
-            }
-
-            if (value is null)
-            {
-                try
-                {
-                    value = InvokeArcValue(data, moment);
-                }
-                catch (PiException ex)
-                {
-                    throw new PiException((vtableError is not null ? "vtable: " + vtableError + "; " : "") + ex.Message, ex);
-                }
-            }
-            if (value is null) throw new PiException("ArcValue вернул null");
+    private (double? Value, DateTime? ArchiveTime) ReadCoreFromData(object data, DateTime moment)
+    {
+        try
+        {
+            var value = ReadArcValueRaw(data, moment);
 
             // Значение — тем же способом, что и в проверенном legacy-пути:
             // InvokeMember("Value", GetProperty) на возвращённом PIValue.
@@ -358,6 +346,37 @@ internal sealed class PiSdkComPiReader : IPiPointReader
         {
             throw new PiException("PI SDK COM: " + PiDiagnostics.Flatten(ex), ex);
         }
+    }
+
+    /// <summary>
+    /// Сырой PIValue из <c>ArcValue</c>: сначала раннее связывание через vtable _PIData
+    /// (слот 12; проверено на работе с 2.1.4), при неудаче — прежний перебор IDispatch.
+    /// </summary>
+    private object ReadArcValueRaw(object data, DateTime moment)
+    {
+        object? value = null;
+        string? vtableError = null;
+        try
+        {
+            value = ((IPIDataVtable)data).ArcValue(moment, _retrievalType, null);
+        }
+        catch (Exception ex)
+        {
+            vtableError = PiDiagnostics.Flatten(ex);
+        }
+
+        if (value is null)
+        {
+            try
+            {
+                value = InvokeArcValue(data, moment);
+            }
+            catch (PiException ex)
+            {
+                throw new PiException((vtableError is not null ? "vtable: " + vtableError + "; " : "") + ex.Message, ex);
+            }
+        }
+        return value ?? throw new PiException("ArcValue вернул null");
     }
 
     /// <summary>
@@ -402,6 +421,8 @@ internal sealed class PiSdkComPiReader : IPiPointReader
     /// (TimeStamp/Timestamp), значение — ReadNumericValue; записи без времени/значения
     /// пропускаются. Результат отсортирован, без дублей, отфильтрован по [from, to].
     /// Никогда не бросает исключений: ошибка тега/сервера/метода — в PiSeries.Error.
+    /// Если RecordedValues не сработал, используется запасной пошаговый обход через ArcValue
+    /// (проверенный рабочий путь); ошибка обеих попыток возвращается в PiSeries.Error.
     /// </summary>
     public PiSeries ReadRange(string tag, DateTime from, DateTime to)
     {
@@ -412,29 +433,58 @@ internal sealed class PiSdkComPiReader : IPiPointReader
         try
         {
             var data = ResolveData(requestedTag);
-            var items = ReadRecordedValues(data, from, to, requestedTag);
-            var points = PiArchiveRange.ToPoints(
-                items, from, to, out var missingTime, out var inRangeWithTime, out var missingValue, out var failed);
-            if (points.Count == 0)
+            string? recordedError = null;
+            try
             {
+                var items = ReadRecordedValues(data, from, to, requestedTag);
+                var points = PiArchiveRange.ToPoints(
+                    items, from, to, out var missingTime, out var inRangeWithTime, out var missingValue, out var failed);
+                if (points.Count > 0)
+                {
+                    var series = new PiSeries { Tag = requestedTag };
+                    series.Points.AddRange(points);
+                    return series;
+                }
                 var emptyError = PiArchiveRange.BuildEmptyError(
                     items.Count, missingTime, inRangeWithTime, missingValue, failed);
-                if (emptyError is not null)
-                {
-                    // Коллекция пришла, но разобрать её не вышло: пишем детали в тот же
-                    // pi-range-error.txt, чтобы можно было прислать файл с рабочего ПК.
-                    WriteExtractionErrorLog(requestedTag, from, to, items, missingTime, inRangeWithTime, missingValue, failed);
-                    return new PiSeries
-                    {
-                        Tag = requestedTag,
-                        Error = "PI SDK COM: " + emptyError +
-                                " | Подробности: " + Path.Combine(AppPaths.DataDirectory, "pi-range-error.txt")
-                    };
-                }
+                if (emptyError is null)
+                    return new PiSeries { Tag = requestedTag }; // записей в диапазоне нет — не ошибка
+                // Коллекция пришла, но разобрать её не вышло: пишем детали в pi-range-error.txt.
+                WriteExtractionErrorLog(requestedTag, from, to, items, missingTime, inRangeWithTime, missingValue, failed);
+                recordedError = "PI SDK COM: " + emptyError;
             }
-            var series = new PiSeries { Tag = requestedTag };
-            series.Points.AddRange(points);
-            return series;
+            catch (Exception ex)
+            {
+                recordedError = ex is PiException ? ex.Message : "PI SDK COM: " + PiDiagnostics.Flatten(ex);
+            }
+
+            // RecordedValues не сработал (на рабочем PI SDK 1.4.7 vtable вернул E_NOTIMPL):
+            // запасной путь — пошаговый обход архива через проверенный ArcValue.
+            object? sample = null;
+            var walked = PiArcValueWalk.Collect(from, to, moment =>
+            {
+                var raw = ReadArcValueRaw(data, moment);
+                sample ??= raw;
+                double? value = null;
+                try { value = PiDiagnostics.ReadNumericValue(raw); }
+                catch { value = null; }
+                var archiveTime = PiDiagnostics.ReadArchiveTime(raw, "TimeStamp", "Timestamp");
+                return (value, archiveTime);
+            }, out var walkError);
+            if (walkError.Length == 0)
+            {
+                var series = new PiSeries { Tag = requestedTag };
+                series.Points.AddRange(walked);
+                return series;
+            }
+
+            AppendArcValueFallbackLog(requestedTag, from, to, walkError, sample);
+            return new PiSeries
+            {
+                Tag = requestedTag,
+                Error = recordedError + " | Запасной обход через ArcValue: " + walkError +
+                        " | Подробности: " + Path.Combine(AppPaths.DataDirectory, "pi-range-error.txt")
+            };
         }
         catch (PiException ex)
         {
@@ -712,6 +762,37 @@ internal sealed class PiSdkComPiReader : IPiPointReader
         catch (Exception ex)
         {
             return "ошибка: " + PiDiagnostics.Flatten(ex.GetBaseException());
+        }
+    }
+
+    /// <summary>
+    /// Дописать в pi-range-error.txt итог запасного обхода ArcValue и (для диагностики)
+    /// свойства первого полученного PIValue — прежде всего TimeStamp/PITime.
+    /// </summary>
+    private static void AppendArcValueFallbackLog(string tag, DateTime from, DateTime to, string error, object? sample)
+    {
+        try
+        {
+            var path = Path.Combine(AppPaths.DataDirectory, "pi-range-error.txt");
+            var sb = new StringBuilder();
+            sb.AppendLine();
+            sb.AppendLine("--- Запасной обход через ArcValue ---");
+            sb.AppendLine($"Время: {DateTime.Now:dd.MM.yyyy HH:mm:ss}");
+            sb.AppendLine($"Тег: {tag}");
+            sb.AppendLine($"Диапазон: {from:dd.MM.yyyy HH:mm:ss} — {to:dd.MM.yyyy HH:mm:ss}");
+            sb.AppendLine("Ошибка: " + error);
+            if (sample is not null)
+            {
+                sb.AppendLine($"Первый PIValue: тип {sample.GetType().FullName}");
+                sb.AppendLine("  Value: " + DescribeComProperty(sample, "Value"));
+                sb.AppendLine("  TimeStamp: " + DescribeComProperty(sample, "TimeStamp"));
+                sb.AppendLine("  Timestamp: " + DescribeComProperty(sample, "Timestamp"));
+            }
+            File.AppendAllText(path, sb.ToString(), new UTF8Encoding(false));
+        }
+        catch
+        {
+            // журнал диагностики не должен скрывать исходную ошибку
         }
     }
 

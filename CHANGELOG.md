@@ -1,5 +1,28 @@
 # OpsViz Rework — история версий
 
+## 3.4.4 — 2027-01-01
+
+- **Запасное чтение архива пошаговым обходом `ArcValue`, если `RecordedValues` не работает.**
+  По фото 3.4.3: тег `1554:M_R318/5:L`, все 20 vtable-попыток `RecordedValues` вернули
+  `NotImplementedException` / `E_NOTIMPL (0x80004001)` (DateTime, строки `dd.MM…`/ISO, boundary 3
+  и т.д.), затем 423 IDispatch-попытки; тренд снова без данных. Значит, на рабочем PI SDK 1.4.7
+  `RecordedValues` через `_PIData` не реализован, а рабочий путь — `ArcValue` (раннее связывание
+  vtable, проверено с 2.1.4). Теперь `ReadRange` при отказе `RecordedValues` (или если коллекция
+  не разобралась) собирает архив **обратным обходом `ArcValue`**: от `to` к `from`, каждая запись
+  даёт фактическое время `TimeStamp` (PITime), следующая запрашивается на 1 мс раньше; записи вне
+  `[from, to]` отбрасываются, результат — по возрастанию времени, без дублей; лимит 5000 записей
+  на тег; без времени архивной записи обход невозможен (понятная ошибка). Алгоритм
+  `PiArcValueWalk.Collect` вынесен отдельно и покрыт тестами без COM.
+- **Время `PIValue.TimeStamp` (PITime):** порядок чтения — `LocalDate` (IDispatch property get),
+  затем `UTCSeconds` (IDispatch), `UTCFileTime` (FILETIME), и только потом vtable `_PITime`
+  (`get_UTCSeconds`) — vtable оставлен последним, чтобы не зависеть от его раскладки.
+- **Диагностика:** при отказе запасного обхода в `pi-range-error.txt` дописывается секция
+  «Запасной обход через ArcValue» с ошибкой и свойствами первого PIValue (`Value`, `TimeStamp`,
+  `Timestamp`; у COM-объекта — `LocalDate`/`UTCSeconds`); при отказе `RecordedValues` остаётся
+  полный список попыток vtable/IDispatch.
+- Тесты: 348/348 (6 новых на `PiArcValueWalk`: порядок, границы, отсутствие времени, округление
+  времени, ошибка читателя, лимит; плюс `UTCFileTime` в проверке PITime). Release — 0/0.
+
 ## 3.4.3 — 2027-01-01
 
 - **`RecordedValues` вызывается ранним связыванием через vtable `_PIData` (слот 17), а не через

@@ -269,26 +269,43 @@ public static class PiDiagnostics
 
         try
         {
-            if (raw is IPITimeVtable pitime && pitime.GetUtcSeconds(out var seconds) >= 0)
-            {
-                var parsed = FromUnixSeconds(seconds);
-                if (parsed.HasValue) return parsed;
-            }
+            var seconds = raw.GetType().InvokeMember("UTCSeconds", BindingFlags.GetProperty, null, raw, null);
+            var parsed = FromUnixSeconds(seconds);
+            if (parsed.HasValue) return parsed;
         }
         catch
         {
-            // vtable не сработал — пробуем IDispatch
+            // UTCSeconds недоступен — пробуем UTCFileTime
         }
 
         try
         {
-            var seconds = raw.GetType().InvokeMember("UTCSeconds", BindingFlags.GetProperty, null, raw, null);
-            return FromUnixSeconds(seconds);
+            var fileTime = raw.GetType().InvokeMember("UTCFileTime", BindingFlags.GetProperty, null, raw, null);
+            if (fileTime is not null)
+            {
+                var ticks = Convert.ToInt64(fileTime, CultureInfo.InvariantCulture);
+                if (ticks > 0)
+                {
+                    try { return DateTime.FromFileTimeUtc(ticks).ToLocalTime(); }
+                    catch { /* некорректное значение */ }
+                }
+            }
         }
         catch
         {
-            return null;
+            // UTCFileTime недоступен — пробуем vtable
         }
+
+        try
+        {
+            if (raw is IPITimeVtable pitime && pitime.GetUtcSeconds(out var seconds) >= 0)
+                return FromUnixSeconds(seconds);
+        }
+        catch
+        {
+            // vtable не сработал
+        }
+        return null;
     }
 
     private static DateTime? FromUnixSeconds(object? raw)
@@ -350,6 +367,114 @@ public static class PiDiagnostics
             default:
                 return null;
         }
+    }
+}
+
+/// <summary>
+/// Запасное чтение архива пошаговым обходом <c>ArcValue</c> (без <c>RecordedValues</c>):
+/// от конца диапазона назад, пока время архивной записи не уйдёт раньше начала. Работает
+/// там, где <c>RecordedValues</c> недоступен (E_NOTIMPL и т.п.), но <c>ArcValue</c> читается —
+/// то есть на проверенном рабочем пути PI SDK COM. Нужно время архивной записи (<c>PITime</c>),
+/// иначе шаг назад невозможен. Алгоритм вынесен отдельно, чтобы тестироваться без COM.
+/// </summary>
+internal static class PiArcValueWalk
+{
+    public const int DefaultMaxRecords = 5000;
+
+    /// <summary>
+    /// Собрать точки архива за [from, to]. <paramref name="read"/> вызывается с моментом
+    /// (не позже которого нужна запись) и возвращает значение и время архивной записи.
+    /// Возвращает точки по возрастанию времени без дублей; причина неудачи — в error.
+    /// </summary>
+    public static List<PiPoint> Collect(
+        DateTime from,
+        DateTime to,
+        Func<DateTime, (double? Value, DateTime? ArchiveTime)> read,
+        out string error,
+        int maxRecords = DefaultMaxRecords)
+    {
+        error = "";
+        var points = new List<PiPoint>();
+        var seen = new HashSet<DateTime>();
+        var cursor = to;
+        DateTime? lastAccepted = null;
+        var recordsInRange = 0;
+        var missingValue = 0;
+        var iterations = 0;
+        var maxIterations = Math.Max(64, maxRecords * 4);
+
+        while (cursor >= from && points.Count < maxRecords)
+        {
+            if (++iterations > maxIterations)
+            {
+                error = "слишком много шагов обхода ArcValue";
+                break;
+            }
+
+            double? value;
+            DateTime? time;
+            try
+            {
+                (value, time) = read(cursor);
+            }
+            catch (Exception ex)
+            {
+                error = $"ArcValue({cursor:dd.MM.yyyy HH:mm:ss}): {ex.Message}";
+                break;
+            }
+
+            if (!time.HasValue)
+            {
+                // ArcValue вернул «нет записи» (значения и времени нет) — раньше from записей нет.
+                if (!value.HasValue) break;
+                error = "ArcValue не вернул время архивной записи (PIValue.TimeStamp)";
+                break;
+            }
+
+            var t = time.Value;
+            if (t > to)
+            {
+                // Запись позже конца диапазона (округление/часы) — сдвигаемся на секунду назад.
+                cursor = cursor.AddSeconds(-1);
+                continue;
+            }
+            if (t < from) break;
+
+            if (lastAccepted.HasValue && t >= lastAccepted.Value)
+            {
+                // Время не продвинулось (та же запись) — шагаем на секунду назад от неё.
+                var next = t.AddSeconds(-1);
+                if (next >= cursor)
+                {
+                    error = "не удалось продвинуться назад по архиву";
+                    break;
+                }
+                cursor = next;
+                continue;
+            }
+
+            lastAccepted = t;
+            recordsInRange++;
+            if (value.HasValue)
+            {
+                if (seen.Add(t)) points.Add(new PiPoint(t, t, value.Value));
+            }
+            else
+            {
+                missingValue++;
+            }
+
+            // Следующая запись — строго раньше t.
+            cursor = t.AddMilliseconds(-1);
+        }
+
+        if (error.Length == 0 && points.Count >= maxRecords)
+            error = $"слишком много записей (>{maxRecords}) для запасного обхода через ArcValue";
+        if (error.Length == 0 && points.Count == 0 && recordsInRange > 0)
+            error = $"ArcValue прочитал {recordsInRange} записей, но ни одна не дала числового значения (без значения: {missingValue})";
+
+        points.Reverse();
+        return points;
     }
 }
 
