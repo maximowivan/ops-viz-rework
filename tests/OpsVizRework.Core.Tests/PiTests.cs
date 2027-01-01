@@ -303,6 +303,13 @@ public class PiTests
         public object? Timestamp { get; set; }
     }
 
+    /// <summary>Имитация COM-объекта PITime (PIValue.TimeStamp): LocalDate или UTCSeconds.</summary>
+    private sealed class FakePiTime
+    {
+        public object? LocalDate { get; set; }
+        public object? UTCSeconds { get; set; }
+    }
+
     private sealed class ThrowingTimeStampValue
     {
         public DateTime TimeStamp => throw new InvalidOperationException("свойство недоступно");
@@ -390,6 +397,34 @@ public class PiTests
         Assert.Null(PiDiagnostics.ToArchiveTime(0m));
         Assert.Null(PiDiagnostics.ToArchiveTime(new DateTimeOffset(DateTime.MinValue, TimeSpan.Zero)));
         Assert.Null(PiDiagnostics.ToArchiveTime("0001-01-01T00:00:00"));
+    }
+
+    [Fact]
+    public void Diagnostics_reads_archive_time_from_pi_time_object()
+    {
+        var ts = new DateTime(2026, 12, 22, 10, 0, 0, DateTimeKind.Unspecified);
+        var utcSeconds = new DateTimeOffset(ts, TimeSpan.FromHours(5)).ToUnixTimeSeconds();
+        var expectedFromUnix = DateTimeOffset.FromUnixTimeSeconds(utcSeconds).LocalDateTime;
+
+        // PI SDK: PIValue.TimeStamp — не DateTime, а COM-объект PITime; основной путь — LocalDate.
+        Assert.Equal(ts, PiDiagnostics.ReadArchiveTime(
+            new FakePiValue { TimeStamp = new FakePiTime { LocalDate = ts } }, "TimeStamp", "Timestamp"));
+
+        // LocalDate пуст → UTCSeconds (секунды Unix) переводятся в локальное время.
+        Assert.Equal(expectedFromUnix, PiDiagnostics.ReadArchiveTime(
+            new FakePiValue { TimeStamp = new FakePiTime { UTCSeconds = utcSeconds } }, "TimeStamp", "Timestamp"));
+        Assert.Equal(expectedFromUnix, PiDiagnostics.ReadArchiveTime(
+            new FakePiValue { TimeStamp = new FakePiTime { LocalDate = null, UTCSeconds = (double)utcSeconds } }, "TimeStamp", "Timestamp"));
+
+        // В PITime ничего не читается → null, работает запасное свойство Timestamp.
+        Assert.Null(PiDiagnostics.ReadArchiveTime(new FakePiValue { TimeStamp = new FakePiTime() }, "TimeStamp", "Timestamp"));
+        Assert.Equal(ts, PiDiagnostics.ReadArchiveTime(
+            new FakePiValue { TimeStamp = new FakePiTime(), Timestamp = ts }, "TimeStamp", "Timestamp"));
+
+        // Прямой вызов и защита от мусора/нуля.
+        Assert.Null(PiDiagnostics.TryReadPiTime(null));
+        Assert.Null(PiDiagnostics.TryReadPiTime("не PITime"));
+        Assert.Null(PiDiagnostics.TryReadPiTime(new FakePiTime { UTCSeconds = 0.0 }));
     }
 
     // =====================================================================

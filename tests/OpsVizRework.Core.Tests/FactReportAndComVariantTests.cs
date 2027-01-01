@@ -59,4 +59,31 @@ public class FactReportAndComVariantTests
             Marshal.FreeHGlobal(mem);
         }
     }
+
+    [Fact]
+    public void Pi_com_vtable_slots_match_Interop_pisdk()
+    {
+        // PI SDK COM: раннее связывание через vtable — рабочий путь на рабочем ПК (ArcValue
+        // с 2.1.4; с 3.4.3 — ещё и RecordedValues/PIValues). Порядок объявления методов в
+        // ComImport-интерфейсе задаёт слоты vtable, поэтому его нельзя менять произвольно.
+        // _PIData (Interop.PISDK 1.1): 0–11 — свойства, 12 ArcValue, 13 CreateDigitalState,
+        // 14 CreateSystemState, 15 InterpolatedValues, 16 PlotValues, 17 RecordedValues.
+        var asm = typeof(PiReadingService).Assembly;
+        var readerType = asm.GetType("OpsVizRework.Core.Pi.PiSdkComPiReader", throwOnError: true)!;
+
+        var dataType = readerType.GetNestedType("IPIDataVtable", BindingFlags.NonPublic | BindingFlags.Public)!;
+        var dataMethods = dataType.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .OrderBy(m => m.MetadataToken).Select(m => m.Name).ToArray();
+        Assert.Equal(12, Array.IndexOf(dataMethods, "ArcValue"));       // _PIData index 12
+        Assert.Equal(17, Array.IndexOf(dataMethods, "RecordedValues")); // _PIData index 17
+        var recorded = dataType.GetMethod("RecordedValues")!;
+        Assert.Equal(new[] { "startTime", "endTime", "boundaryType", "filterExp", "showFiltered", "asynchStatus" },
+            recorded.GetParameters().Select(p => p.Name).ToArray());
+
+        // _PIValues (Interop.PISDK): 0 get_Count, 1 get_Item(Int32 key).
+        var valuesType = readerType.GetNestedType("IPIValuesVtable", BindingFlags.NonPublic | BindingFlags.Public)!;
+        var valueMethods = valuesType.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .OrderBy(m => m.MetadataToken).Select(m => m.Name).ToArray();
+        Assert.Equal(new[] { "Count", "Item" }, valueMethods);
+    }
 }

@@ -1,5 +1,33 @@
 # OpsViz Rework — история версий
 
+## 3.4.3 — 2027-01-01
+
+- **`RecordedValues` вызывается ранним связыванием через vtable `_PIData` (слот 17), а не через
+  IDispatch.** По фото ошибки 3.4.2 (`pi-range-error.txt` не приложен): тег `1554:M_R318/5:L`,
+  все 423 попытки — `DISP_E_TYPEMISMATCH (0x80020005)`, `argErr=0`, включая относительное
+  PI Time `*-Ns` и boundary 3. Тот же симптом на рабочем ПК был у `ArcValue` через IDispatch
+  (2.1.2–2.1.3) и лечился только ранним связыванием (2.1.4). Теперь
+  `RecordedValues(StartTime, EndTime, BoundaryType, FilterExp, ShowFiltered, AsyncStatus)`
+  объявлен в `IPIDataVtable` по метаданным `Interop.PISDK` (методы `_PIData`: 12 — ArcValue,
+  13–16 — CreateDigitalState/CreateSystemState/InterpolatedValues/PlotValues, 17 — RecordedValues).
+  Аргументы — как в Interop: DateTime (VT_DATE) или строки PI Time; boundary `btAuto=3`, затем
+  `btOutside=1`, `btInside=0`, `btInterp=2`; фильтр `""`, ShowFiltered `0`, asynchStatus `null`.
+  Форматы времени: `DateTime`, `dd.MM.yyyy HH:mm:ss`, `yyyy-MM-dd HH:mm:ss`,
+  `yyyy-MM-ddTHH:mm:ss`, относительное `*-Ns` (начало округляется вверх, конец вниз; считается
+  по часам сервера PI — поэтому последним). Прежний перебор через IDispatch оставлен запасным.
+- **`PIValues` перечисляется через vtable `_PIValues`** (`get_Count` — слот 0,
+  `get_Item(Int32)` — слот 1; 1-based с запасным 0-based), без IDispatch; общие пути
+  (IEnumerable/reflection) — после него.
+- **Время архивной записи `PIValue.TimeStamp` (COM-объект `PITime`) читается как дата:**
+  `LocalDate` (DateTime) через IDispatch, запасные — `UTCSeconds` (секунды Unix) через vtable
+  `_PITime` и IDispatch. Это нужно и для точек архива, и для фактического времени в карточке
+  тега/`ArcValue`: раньше `ToArchiveTime` получал COM-объект PITime и возвращал null.
+- Диагностика: в `pi-range-error.txt` пишутся попытки vtable и IDispatch; если `RecordedValues`
+  вернул коллекцию, но точки не разобраны (нет времени/значения) — счётчики и первые записи
+  с типами свойств `Value`/`TimeStamp`.
+- Тесты: 342/342 (новые: чтение времени из PITime `LocalDate`/`UTCSeconds`; порядок слотов
+  vtable `_PIData`/`_PIValues` по Interop.PISDK). Release — 0 ошибок/0 предупреждений.
+
 ## 3.4.2 — 2027-01-01
 
 - **`RecordedValues`: относительное PI Time и рабочий шаблон из документации.** По логу

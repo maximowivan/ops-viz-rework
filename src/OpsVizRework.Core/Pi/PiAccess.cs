@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace OpsVizRework.Core.Pi;
@@ -237,10 +239,83 @@ public static class PiDiagnostics
             }
 
             if (!read) continue;
-            var parsed = ToArchiveTime(raw);
+            var parsed = ToArchiveTime(raw) ?? TryReadPiTime(raw);
             if (parsed.HasValue) return parsed;
         }
         return null;
+    }
+
+    /// <summary>
+    /// PI SDK: <c>PIValue.TimeStamp</c> — не DateTime, а COM-объект <c>PITime</c> со свойствами
+    /// <c>LocalDate</c> (DateTime) и <c>UTCSeconds</c> (секунды Unix). Читаем LocalDate через
+    /// IDispatch property get (тот же путь, что проверенный <c>PIValue.Value</c>); если не вышло —
+    /// UTCSeconds напрямую через vtable <c>_PITime</c> (слот 0), затем через IDispatch.
+    /// Обычный .NET-объект с такими свойствами тоже подходит (для тестов).
+    /// </summary>
+    public static DateTime? TryReadPiTime(object? raw)
+    {
+        if (raw is null) return null;
+
+        try
+        {
+            var local = raw.GetType().InvokeMember("LocalDate", BindingFlags.GetProperty, null, raw, null);
+            var parsed = ToArchiveTime(local);
+            if (parsed.HasValue) return parsed;
+        }
+        catch
+        {
+            // LocalDate недоступен — пробуем UTCSeconds
+        }
+
+        try
+        {
+            if (raw is IPITimeVtable pitime && pitime.GetUtcSeconds(out var seconds) >= 0)
+            {
+                var parsed = FromUnixSeconds(seconds);
+                if (parsed.HasValue) return parsed;
+            }
+        }
+        catch
+        {
+            // vtable не сработал — пробуем IDispatch
+        }
+
+        try
+        {
+            var seconds = raw.GetType().InvokeMember("UTCSeconds", BindingFlags.GetProperty, null, raw, null);
+            return FromUnixSeconds(seconds);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static DateTime? FromUnixSeconds(object? raw)
+    {
+        if (raw is null) return null;
+        double seconds;
+        try { seconds = Convert.ToDouble(raw, CultureInfo.InvariantCulture); }
+        catch { return null; }
+        if (double.IsNaN(seconds) || double.IsInfinity(seconds) || seconds <= 0) return null;
+        try
+        {
+            var whole = Math.Floor(seconds);
+            var utc = DateTimeOffset.FromUnixTimeSeconds((long)whole).UtcDateTime.AddSeconds(seconds - whole);
+            return utc.ToLocalTime();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    // _PITime (IID из Interop.PITimeServer): 0 get_UTCSeconds, 1 set_UTCSeconds, 2 get_LocalDate, ...
+    // Объявлен только слот 0 — чтение UTCSeconds напрямую, если IDispatch не сработал.
+    [ComImport, Guid("626F6911-CA37-11D3-BDC2-00C04F779EB2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IPITimeVtable
+    {
+        [PreserveSig] int GetUtcSeconds(out double seconds);
     }
 
     /// <summary>

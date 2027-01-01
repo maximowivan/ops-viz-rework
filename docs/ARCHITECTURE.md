@@ -104,9 +104,15 @@ OpsVizRework.Core
 - `PiSdkComPiReader`: `Servers(name)` → `PIPoints[tag]` → `Data`; `ArcValue` через vtable
   `_PIData` (IID `1CB86961-CE23-11D2-BF1D-0060B0290178`, слот 12) с `rtAtOrBefore = 1`,
   `asynchStatus = null`; при неудаче — 12 попыток IDispatch (тип времени × третий аргумент).
+  `RecordedValues` — тоже через vtable `_PIData` (слот 17; 6 аргументов как в Interop.PISDK:
+  DateTime/строки PI Time, boundary 3→1→0→2, `""`, `0`, `null`); перебор IDispatch — запасной.
+  `PIValues` перечисляется через vtable `_PIValues` (0 `get_Count`, 1 `get_Item(Int32)`,
+  1-based с запасным 0-based), затем IEnumerable/reflection/IDispatch.
   `Value` читается через `InvokeMember("Value")`; `ArchiveTime` — `TimeStamp`, затем `Timestamp`;
-  если свойства нет — `null` (не подменяется запрошенным временем). Это единственное
-  расширение проверенной COM-обвязки; значение и время доступны в `--pitest`.
+  `PITime` разворачивается в дату через `LocalDate`/`UTCSeconds` (`PiDiagnostics.TryReadPiTime`),
+  если свойства нет — `null` (не подменяется запрошенным временем). При отказе чтения архива
+  диагностика пишется в `%AppData%\OpsVizRework\pi-range-error.txt`; значение и время доступны
+  в `--pitest`.
 - `AfSdkPiReader`: загрузка `OSIsoft.AFSDK.dll` из GAC/PIPC, `RecordedValue(moment, AtOrBefore)`,
   значение и `Timestamp`; на рабочей машине ожидаемо недоступен в .NET 8 → откат на COM.
 - `PiTrend.Read`: равномерная сетка `pointsPerTag` (по умолчанию 120, включая концы),

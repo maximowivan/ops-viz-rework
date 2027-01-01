@@ -240,8 +240,12 @@ internal sealed class PiSdkComPiReader : IPiPointReader
     }
 
     // --- раннее связывание через vtable интерфейса _PIData (IID из Interop.PISDK) ---
-    // Слот 12 в vtable — ArcValue (после IUnknown и 12 методов свойств _PIData).
-    // Методы-заглушки стоят только чтобы занять слоты; вызывается только ArcValue.
+    // Порядок методов _PIData (Interop.PISDK 1.1): 0–11 — свойства, 12 — ArcValue,
+    // 13 CreateDigitalState, 14 CreateSystemState, 15 InterpolatedValues, 16 PlotValues,
+    // 17 RecordedValues. Методы-заглушки занимают слоты; вызываются ArcValue и RecordedValues.
+    // IDispatch::Invoke у PI SDK на рабочем ПК ненадёжен: ArcValue в 2.1.2–2.1.3 и RecordedValues
+    // в 3.4.2 давали DISP_E_TYPEMISMATCH (argErr=0) на все варианты аргументов. Рабочий путь —
+    // раннее связывание через vtable, как у ArcValue с версии 2.1.4.
     [ComImport, Guid("1CB86961-CE23-11D2-BF1D-0060B0290178"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IPIDataVtable
     {
@@ -251,6 +255,31 @@ internal sealed class PiSdkComPiReader : IPiPointReader
         [return: MarshalAs(UnmanagedType.Interface)]
         object ArcValue([In, MarshalAs(UnmanagedType.Struct)] object timeStamp, [In] int mode,
             [In, MarshalAs(UnmanagedType.Interface)] object? asynchStatus);
+        [PreserveSig] int Slot13(); // CreateDigitalState
+        [PreserveSig] int Slot14(); // CreateSystemState
+        [PreserveSig] int Slot15(); // InterpolatedValues
+        [PreserveSig] int Slot16(); // PlotValues
+        // _PIData.RecordedValues(StartTime, EndTime, BoundaryType, [FilterExp], [ShowFiltered], [AsyncStatus]).
+        // Типы — как в Interop.PISDK: StartTime/EndTime — VARIANT (Struct), BoundaryType и
+        // ShowFiltered — enum (Int32), filterExp — BSTR, asynchStatus — интерфейс (null).
+        [return: MarshalAs(UnmanagedType.Interface)]
+        object RecordedValues(
+            [In, MarshalAs(UnmanagedType.Struct)] object startTime,
+            [In, MarshalAs(UnmanagedType.Struct)] object endTime,
+            [In] int boundaryType,
+            [In, MarshalAs(UnmanagedType.BStr)] string filterExp,
+            [In] int showFiltered,
+            [In, MarshalAs(UnmanagedType.Interface)] object? asynchStatus);
+    }
+
+    // _PIValues (IID из Interop.PISDK): 0 — get_Count, 1 — get_Item(Int32 key). RecordedValues
+    // возвращает PIValues; Count/Item читаются напрямую через vtable, без IDispatch.
+    [ComImport, Guid("F293A83A-D998-11D3-853F-00C04F45D1DA"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IPIValuesVtable
+    {
+        int Count();
+        [return: MarshalAs(UnmanagedType.Interface)]
+        object Item([In] int key);
     }
 
     /// <summary>
@@ -391,7 +420,17 @@ internal sealed class PiSdkComPiReader : IPiPointReader
                 var emptyError = PiArchiveRange.BuildEmptyError(
                     items.Count, missingTime, inRangeWithTime, missingValue, failed);
                 if (emptyError is not null)
-                    return new PiSeries { Tag = requestedTag, Error = "PI SDK COM: " + emptyError };
+                {
+                    // Коллекция пришла, но разобрать её не вышло: пишем детали в тот же
+                    // pi-range-error.txt, чтобы можно было прислать файл с рабочего ПК.
+                    WriteExtractionErrorLog(requestedTag, from, to, items, missingTime, inRangeWithTime, missingValue, failed);
+                    return new PiSeries
+                    {
+                        Tag = requestedTag,
+                        Error = "PI SDK COM: " + emptyError +
+                                " | Подробности: " + Path.Combine(AppPaths.DataDirectory, "pi-range-error.txt")
+                    };
+                }
             }
             var series = new PiSeries { Tag = requestedTag };
             series.Points.AddRange(points);
@@ -410,6 +449,43 @@ internal sealed class PiSdkComPiReader : IPiPointReader
     private static List<object> ReadRecordedValues(object data, DateTime from, DateTime to, string tag)
     {
         var errors = new List<string>();
+
+        // 1. Основной путь — раннее связывание через vtable _PIData.RecordedValues: тот же
+        //    механизм, которым на рабочем ПК читается ArcValue. IDispatch::Invoke у PI SDK
+        //    возвращал DISP_E_TYPEMISMATCH на все аргументы, поэтому он только запасной.
+        if (data is IPIDataVtable vtable)
+        {
+            foreach (var attempt in BuildRecordedValueVtableAttempts(from, to))
+            {
+                object? result;
+                try
+                {
+                    result = vtable.RecordedValues(attempt.Start, attempt.End, attempt.Boundary, "", 0, null);
+                }
+                catch (Exception ex)
+                {
+                    errors.Add($"{attempt.Label}: {PiDiagnostics.Flatten(ex)}");
+                    continue;
+                }
+                if (result is null)
+                {
+                    errors.Add($"{attempt.Label}: метод вернул null");
+                    continue;
+                }
+                if (!TryEnumerateComValues(result, out var items, out var enumerateError))
+                {
+                    errors.Add($"{attempt.Label}: {enumerateError}");
+                    continue;
+                }
+                return items;
+            }
+        }
+        else
+        {
+            errors.Add("vtable _PIData.RecordedValues: объект не поддерживает интерфейс 1CB86961-CE23-11D2-BF1D-0060B0290178");
+        }
+
+        // 2. Запасной путь — прежний перебор через IDispatch (оставлен как в 3.4.2).
         foreach (var attempt in BuildRecordedValueAttempts(from, to))
         {
             if (!TryInvokeDispatchMethod(data, "RecordedValues", attempt.Args, out var result, out var error))
@@ -432,6 +508,42 @@ internal sealed class PiSdkComPiReader : IPiPointReader
         WriteRangeErrorLog(tag, from, to, errors);
         throw new PiException("RecordedValues не вызвался: " + PiArchiveRange.Summarize(errors, 3) +
                               " | Подробности всех попыток: " + Path.Combine(AppPaths.DataDirectory, "pi-range-error.txt"));
+    }
+
+    /// <summary>
+    /// Попытки вызова <c>_PIData.RecordedValues</c> через vtable (6 аргументов, как в Interop.PISDK):
+    /// StartTime/EndTime — DateTime (VT_DATE, как рабочий ArcValue) или строки PI Time;
+    /// BoundaryType — PIBoundaryTypeConstants: btAuto=3, btOutside=1, btInside=0, btInterp=2.
+    /// Сначала все форматы времени с boundary 3 (Automatic), затем остальные boundary.
+    /// Относительное PI Time «*-Ns» — последним: оно считается по часам сервера PI, поэтому
+    /// при расхождении часов с клиентом может сдвинуть окно; включается в диапазон с запасом.
+    /// </summary>
+    private static List<(string Label, object Start, object End, int Boundary)> BuildRecordedValueVtableAttempts(DateTime from, DateTime to)
+    {
+        var now = DateTime.Now;
+        var formats = new (string Label, Func<DateTime, object> From, Func<DateTime, object> To)[]
+        {
+            ("DateTime", t => t, t => t),
+            ("BSTR dd.MM.yyyy HH:mm:ss", t => t.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture),
+                t => t.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture)),
+            ("BSTR yyyy-MM-dd HH:mm:ss", t => t.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+                t => t.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)),
+            ("BSTR yyyy-MM-ddTHH:mm:ss", t => t.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture),
+                t => t.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture)),
+            // Начало округляем вверх (раньше), конец — вниз (позже), чтобы не потерять крайние записи.
+            ("PI-relative *-Ns", t => PiRelativeCeiling(t, now), t => PiRelativeFloor(t, now)),
+        };
+        var attempts = new List<(string Label, object Start, object End, int Boundary)>();
+        foreach (var boundary in new[] { 3, 1, 0, 2 })
+        {
+            foreach (var format in formats)
+            {
+                attempts.Add((
+                    $"vtable RecordedValues(from,to,{boundary},\"\",0,null); {format.Label}",
+                    format.From(from), format.To(to), boundary));
+            }
+        }
+        return attempts;
     }
 
     private static List<(string Label, object?[] Args)> BuildRecordedValueAttempts(DateTime from, DateTime to)
@@ -493,6 +605,24 @@ internal sealed class PiSdkComPiReader : IPiPointReader
             : string.Create(CultureInfo.InvariantCulture, $"*+{-seconds}s");
     }
 
+    /// <summary>Относительное PI Time для начала диапазона: секунды вверх (начало чуть раньше).</summary>
+    private static string PiRelativeCeiling(DateTime moment, DateTime now)
+    {
+        var seconds = (long)Math.Ceiling((now - moment).TotalSeconds);
+        return seconds >= 0
+            ? string.Create(CultureInfo.InvariantCulture, $"*-{seconds}s")
+            : string.Create(CultureInfo.InvariantCulture, $"*+{-seconds}s");
+    }
+
+    /// <summary>Относительное PI Time для конца диапазона: секунды вниз (конец чуть позже).</summary>
+    private static string PiRelativeFloor(DateTime moment, DateTime now)
+    {
+        var seconds = (long)Math.Floor((now - moment).TotalSeconds);
+        return seconds >= 0
+            ? string.Create(CultureInfo.InvariantCulture, $"*-{seconds}s")
+            : string.Create(CultureInfo.InvariantCulture, $"*+{-seconds}s");
+    }
+
     private static void WriteRangeErrorLog(string tag, DateTime from, DateTime to, IReadOnlyList<string> errors)
     {
         try
@@ -522,8 +652,77 @@ internal sealed class PiSdkComPiReader : IPiPointReader
         }
     }
 
+    private static void WriteExtractionErrorLog(
+        string tag, DateTime from, DateTime to, IReadOnlyList<object> items,
+        int missingTime, int inRangeWithTime, int missingValue, int failed)
+    {
+        try
+        {
+            var path = Path.Combine(AppPaths.DataDirectory, "pi-range-error.txt");
+            var sb = new StringBuilder();
+            sb.AppendLine($"Время: {DateTime.Now:dd.MM.yyyy HH:mm:ss}");
+            sb.AppendLine($"Тег: {tag}");
+            sb.AppendLine($"Диапазон: {from:dd.MM.yyyy HH:mm:ss} — {to:dd.MM.yyyy HH:mm:ss}");
+            sb.AppendLine($"Процесс: {(Environment.Is64BitProcess ? "64-бит" : "32-бит")}");
+            sb.AppendLine("RecordedValues вызвался, но записи не разобраны:");
+            sb.AppendLine($"  записей: {items.Count}; без времени: {missingTime}; со временем в диапазоне: {inRangeWithTime}; без значения: {missingValue}; ошибок чтения значения: {failed}");
+            for (var i = 0; i < items.Count && i < 5; i++)
+            {
+                var item = items[i];
+                sb.AppendLine($"Запись[{i}]: тип {item.GetType().FullName}");
+                sb.AppendLine("  Value: " + DescribeComProperty(item, "Value"));
+                sb.AppendLine("  TimeStamp: " + DescribeComProperty(item, "TimeStamp"));
+                sb.AppendLine("  Timestamp: " + DescribeComProperty(item, "Timestamp"));
+            }
+            File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
+        }
+        catch
+        {
+            // журнал диагностики не должен скрывать исходную ошибку
+        }
+    }
+
+    private static string DescribeComProperty(object target, string name)
+    {
+        try
+        {
+            var raw = target.GetType().InvokeMember(name, BindingFlags.GetProperty, null, target, null);
+            if (raw is null) return "null";
+            var type = raw.GetType();
+            var text = type.FullName ?? type.Name;
+            if (raw is string s) text += $" \"{s}\"";
+            else if (raw is IFormattable formattable) text += $" = {formattable.ToString(null, CultureInfo.InvariantCulture)}";
+            if (type.FullName == "System.__ComObject")
+            {
+                foreach (var nested in new[] { "LocalDate", "UTCSeconds" })
+                {
+                    try
+                    {
+                        var v = type.InvokeMember(nested, BindingFlags.GetProperty, null, raw, null);
+                        text += $"; {nested}={v?.GetType().Name}:{v}";
+                    }
+                    catch
+                    {
+                        text += $"; {nested}=нет";
+                    }
+                }
+            }
+            return text;
+        }
+        catch (Exception ex)
+        {
+            return "ошибка: " + PiDiagnostics.Flatten(ex.GetBaseException());
+        }
+    }
+
     private static bool TryEnumerateComValues(object collection, out List<object> items, out string error)
     {
+        error = "";
+        // PI SDK: PIValues (IID F293A83A-…) — Count/Item напрямую через vtable _PIValues,
+        // без IDispatch (он у PI SDK на рабочем ПК ненадёжен).
+        if (TryEnumeratePiValuesVtable(collection, out items, out var vtableError))
+            return true;
+
         if (PiArchiveRange.TryEnumerate(collection, out items, out error))
             return true;
 
@@ -531,6 +730,7 @@ internal sealed class PiSdkComPiReader : IPiPointReader
         if (!TryReadComCount(collection, out var count))
         {
             if (string.IsNullOrEmpty(error)) error = "не удалось прочитать Count коллекции PIValues";
+            if (vtableError.Length > 0) error = vtableError + "; " + error;
             return false;
         }
         if (count == 0)
@@ -556,7 +756,67 @@ internal sealed class PiSdkComPiReader : IPiPointReader
         }
         if (fallback is not null) { items = fallback; error = ""; return true; }
         error = $"не удалось прочитать элементы PIValues через IDispatch (Count={count})";
+        if (vtableError.Length > 0) error = vtableError + "; " + error;
         return false;
+    }
+
+    /// <summary>
+    /// Перечислить PIValues через vtable _PIValues: Count (0) и Item(Int32 key) (1).
+    /// Индексация в PI SDK — 1-based (как в VBA-коллекциях); на всякий случай перебираются
+    /// обе базы. Если объект не PIValues (или не поддерживает интерфейс) — false с пустой
+    /// ошибкой, и вызывающий пробует общие пути.
+    /// </summary>
+    private static bool TryEnumeratePiValuesVtable(object collection, out List<object> items, out string error)
+    {
+        items = new List<object>();
+        error = "";
+        IPIValuesVtable? values;
+        try
+        {
+            values = collection as IPIValuesVtable;
+        }
+        catch (Exception ex)
+        {
+            error = "PIValues vtable: " + PiDiagnostics.Flatten(ex);
+            return false;
+        }
+        if (values is null) return false;
+
+        try
+        {
+            var count = values.Count();
+            if (count < 0)
+            {
+                error = $"PIValues vtable: Count={count}";
+                return false;
+            }
+            if (count == 0) return true;
+
+            List<object>? fallback = null;
+            for (var baseIndex = 1; baseIndex >= 0; baseIndex--)
+            {
+                var candidate = new List<object>();
+                var ok = true;
+                for (var i = 0; i < count; i++)
+                {
+                    object? item;
+                    try { item = values.Item(baseIndex + i); }
+                    catch { ok = false; break; }
+                    if (item is not null) candidate.Add(item);
+                }
+                if (!ok) continue;
+                if (candidate.Count == count) { items = candidate; error = ""; return true; }
+                fallback ??= candidate;
+            }
+            if (fallback is not null) { items = fallback; error = ""; return true; }
+            error = $"PIValues vtable: не удалось прочитать элементы (Count={count})";
+            return false;
+        }
+        catch (Exception ex)
+        {
+            error = "PIValues vtable: " + PiDiagnostics.Flatten(ex);
+            return false;
+        }
     }
 
     private static bool TryReadComCount(object collection, out int count)
