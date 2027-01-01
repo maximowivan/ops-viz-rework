@@ -437,10 +437,14 @@ internal sealed class PiSdkComPiReader : IPiPointReader
     private static List<(string Label, object?[] Args)> BuildRecordedValueAttempts(DateTime from, DateTime to)
     {
         var boundaries = PiSdkConstants.BoundaryCandidates();
+        var now = DateTime.Now;
         // VBA-пример OSIsoft передаёт время строками (BSTR): на рабочем PI SDK
         // RecordedValues принимает именно строки; VT_DATE даёт DISP_E_TYPEMISMATCH.
+        // Дополнительно — относительное PI Time «*-Ns» от текущего момента, как в рабочем
+        // примере `Data.RecordedValues('*-6h', '*', 3, "", 0, None)`.
         var formats = new (string Label, Func<DateTime, object> Convert)[]
         {
+            ("PI-relative *-Ns", t => PiRelative(t, now)),
             ("BSTR dd.MM.yyyy HH:mm:ss", t => t.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture)),
             ("BSTR dd.MM.yyyy HH:mm", t => t.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)),
             ("BSTR yyyy-MM-dd HH:mm:ss", t => t.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)),
@@ -464,6 +468,9 @@ internal sealed class PiSdkComPiReader : IPiPointReader
                 // Полный набор аргументов с пропущенными необязательными (DISP_E_PARAMNOTFOUND).
                 attempts.Add(($"RecordedValues(from,to,{boundary},missing,missing,missing); {format.Label}", new object?[] { start, end, boundary, MissingArg, MissingArg, MissingArg }));
                 // Явные null/false для FilterExp/ShowFiltered/AsyncStatus.
+                attempts.Add(($"RecordedValues(from,to,{boundary},\"\",0,null); {format.Label}", new object?[] { start, end, boundary, "", 0, null }));
+                attempts.Add(($"RecordedValues(from,to,{boundary},\"\",0,missing); {format.Label}", new object?[] { start, end, boundary, "", 0, MissingArg }));
+                attempts.Add(($"RecordedValues(from,to,{boundary},\"\",0); {format.Label}", new object?[] { start, end, boundary, "", 0 }));
                 attempts.Add(($"RecordedValues(from,to,{boundary},null,false,null); {format.Label}", new object?[] { start, end, boundary, null, false, null }));
                 attempts.Add(($"RecordedValues(from,to,{boundary},\"\",false,null); {format.Label}", new object?[] { start, end, boundary, "", false, null }));
                 // Укороченные варианты (nullable optionals).
@@ -475,6 +482,15 @@ internal sealed class PiSdkComPiReader : IPiPointReader
             attempts.Add(($"RecordedValues(from,to,missing,missing,missing,missing); {format.Label}", new object?[] { start, end, MissingArg, MissingArg, MissingArg, MissingArg }));
         }
         return attempts;
+    }
+
+    /// <summary>Относительное время PI Time: смещение от текущего момента в секундах («*-123s»).</summary>
+    private static string PiRelative(DateTime moment, DateTime now)
+    {
+        var seconds = (long)Math.Round((now - moment).TotalSeconds);
+        return seconds >= 0
+            ? string.Create(CultureInfo.InvariantCulture, $"*-{seconds}s")
+            : string.Create(CultureInfo.InvariantCulture, $"*+{-seconds}s");
     }
 
     private static void WriteRangeErrorLog(string tag, DateTime from, DateTime to, IReadOnlyList<string> errors)
@@ -831,7 +847,9 @@ internal static class PiSdkConstants
             // interop-сборки нет — берём известные значения enum PI SDK
         }
 
-        foreach (var fallback in new[] { 1, 2, 0, 3, 4 }) Add(fallback);
+        // 3 — BoundaryTypeConstants.Automatic из рабочего Python-примера
+        // Data.RecordedValues('*-6h', '*', 3, "", 0, None); затем соседние значения и btOutside=1.
+        foreach (var fallback in new[] { 3, 1, 2, 0, 4 }) Add(fallback);
         return result;
     }
 }
